@@ -13,8 +13,8 @@
   <a href="https://github.com/alejandrorodrom/quietreplay/actions/workflows/npm-audit.yml"><img src="https://github.com/alejandrorodrom/quietreplay/actions/workflows/npm-audit.yml/badge.svg" alt="npm audit"></a>
   <img src="https://img.shields.io/badge/network-none-lightgrey" alt="No network">
   <img src="https://img.shields.io/badge/Chromium-supported-4285F4?logo=chromium&logoColor=white" alt="Chromium">
-  <img src="https://img.shields.io/badge/Chrome-116%2B-4285F4?logo=googlechrome&logoColor=white" alt="Chrome 116+">
-  <img src="https://img.shields.io/badge/Edge-116%2B-0078D7?logo=microsoftedge&logoColor=white" alt="Microsoft Edge 116+">
+  <a href="https://chromewebstore.google.com/detail/quietreplay/aihgfajdfplpdohobcfhoamodgpajfhi"><img src="https://img.shields.io/badge/Chrome-Web%20Store-4285F4?logo=googlechrome&logoColor=white" alt="Chrome Web Store"></a>
+  <a href="https://microsoftedge.microsoft.com/addons/detail/quietreplay/njaadcilkgchehlpjhpepiigpoflpmnb"><img src="https://img.shields.io/badge/Edge-Add--ons-0078D7?logo=microsoftedge&logoColor=white" alt="Microsoft Edge Add-ons"></a>
   <a href="https://github.com/alejandrorodrom/quietreplay/releases"><img src="https://img.shields.io/github/v/release/alejandrorodrom/quietreplay?label=version" alt="Version"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
   <a href="https://api.scorecard.dev/projects/github.com/alejandrorodrom/quietreplay"><img src="https://api.scorecard.dev/projects/github.com/alejandrorodrom/quietreplay/badge" alt="OpenSSF Scorecard"></a>
@@ -27,6 +27,13 @@
 QuietReplay records what you do on a web page and saves a file on your computer, so you can watch it later or send it to someone. Press **Record**, do what you want to show, then press **Stop and save**. Nothing is sent online, and there is no account.
 
 [Español](./README.es.md) · [Privacy](./PRIVACY.md) · [Contributing](./CONTRIBUTING.md) · [Security](./SECURITY.md) · [Governance](./GOVERNANCE.md) · [Roadmap](./ROADMAP.md) · [OpenSSF](./docs/OPENSSF.md)
+
+## Install
+
+- [Chrome Web Store](https://chromewebstore.google.com/detail/quietreplay/aihgfajdfplpdohobcfhoamodgpajfhi)
+- [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/quietreplay/njaadcilkgchehlpjhpepiigpoflpmnb)
+
+Or [install from source](#install-from-source).
 
 The words below are the same words on the screen.
 
