@@ -254,7 +254,6 @@ describe('zip/har/report extras for gold coverage', () => {
         requestBody: 'AAAA',
         requestEncoding: 'base64',
         responseBody: '{"ok":true}',
-        responseEncoding: 'utf8',
         resourceType: 'fetch',
       },
       {
@@ -277,6 +276,8 @@ describe('zip/har/report extras for gold coverage', () => {
       {
         kind: 'screenshot',
         t: 6,
+        id: 's1',
+        mime: 'image/jpeg',
         dataUrl: 'data:image/jpeg;base64,xx',
       },
     ];
@@ -325,7 +326,7 @@ describe('zip/har/report extras for gold coverage', () => {
           },
           responseBody: '',
           responseEncoding: 'base64',
-          resourceType: 'document',
+          resourceType: 'fetch',
         },
       ],
       { obfuscate: false },
@@ -354,7 +355,13 @@ describe('zip/har/report extras for gold coverage', () => {
           url: 'https://example.com',
           title: 'T',
         },
-        { kind: 'screenshot', t: 11, dataUrl: 'data:,' },
+        {
+          kind: 'screenshot',
+          t: 11,
+          id: 's2',
+          mime: 'image/png',
+          dataUrl: 'data:image/png;base64,',
+        },
       ],
       { ...DEFAULT_SETTINGS, locale: 'es', obfuscationEnabled: true },
       {
