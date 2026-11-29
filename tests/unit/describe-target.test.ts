@@ -134,5 +134,39 @@ describe('captureKey / displayKey / maybeMaskKey', () => {
     expect(maybeMaskKey('Enter', 'text', true)).toBe('Enter');
     expect(maybeMaskKey('a', 'text', false)).toBe('a');
     expect(maybeMaskKey('a', undefined, true)).toBe('a');
+    expect(maybeMaskKey(undefined, 'text', true)).toBeUndefined();
+    expect(maybeMaskKey('x', 'password', false)).toBe('*');
+    expect(displayKey('*')).toBe('*');
+    expect(captureKey('')).toBeUndefined();
+  });
+
+  it('labels images, shells without mat-label, and local aria/title', () => {
+    expect(describeClickTarget(null)).toBeUndefined();
+
+    // role=button makes <img> match INTERACTIVE so describeInteractive's img path runs
+    mount(`<img role="button" alt="Logo" title="t" />`);
+    expect(describeClickTarget(document.querySelector('img')!)).toBe('Logo');
+
+    mount(
+      `<div class="form-field" aria-label="Shell name"><span>inner</span></div>`,
+    );
+    expect(describeClickTarget(document.querySelector('span')!)).toBe(
+      'Shell name',
+    );
+
+    mount(`<div aria-label="Local chip">x</div>`);
+    expect(describeClickTarget(document.querySelector('div')!)).toBe(
+      'Local chip',
+    );
+
+    mount(`<div title="Titled">plain</div>`);
+    expect(describeClickTarget(document.querySelector('div')!)).toBe('Titled');
+
+    // Between MAX_LABEL_LEN (80) and 2× that so the label is truncated with …
+    mount(`<p>${'word '.repeat(20)}</p>`);
+    expect(describeClickTarget(document.querySelector('p')!)).toMatch(/…$/);
+
+    mount(`<p>${'!!!@@@###$$$%%%^^^&&&***((()))'.repeat(3)}</p>`);
+    expect(describeClickTarget(document.querySelector('p')!)).toBeUndefined();
   });
 });

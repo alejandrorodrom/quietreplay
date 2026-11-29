@@ -33,7 +33,7 @@ Signed-Releases y Branch-Protection en scores altos sube la nota global.
 | Workflow OpenSSF Scorecard | `.github/workflows/scorecard.yml` |
 | CodeQL SAST | `.github/workflows/codeql.yml` |
 | SBOM + attestations en release | `.github/workflows/publish.yml` |
-| Cobertura + headers de licencia en CI | `.github/workflows/ci.yml` |
+| Cobertura + headers de licencia en CI | `.github/workflows/ci.yml` (pisos Gold: ≥90% statements / ≥80% branches en `lib/`) |
 | Docs de seguridad / gobernanza | `SECURITY.es.md`, `GOVERNANCE.es.md`, `docs/SECURITY_ASSURANCE.es.md` |
 | Helper de ruleset | `scripts/configure-github-protection.sh` |
 

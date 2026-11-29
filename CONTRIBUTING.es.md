@@ -52,8 +52,8 @@ CodeQL y e2e clásico. El e2e externo corre después de forma informativa
 - Al corregir un bug, añade un **test de regresión** cuando sea práctico.
 - Ejecuta `pnpm test` (y e2e si tocas captura) antes de abrir un PR.
 - Los umbrales de cobertura se aplican en CI (`pnpm run test:coverage`). El piso actual
-  es estilo Silver (≥80% statements / ≥65% branches en `lib/`); súbelo hacia Gold
-  (90% / 80%) a medida que crezcan los tests. Ver [docs/OPENSSF.es.md](./docs/OPENSSF.es.md).
+  es estilo Gold (≥90% statements / ≥80% branches en `lib/`). Ver
+  [docs/OPENSSF.es.md](./docs/OPENSSF.es.md).
 
 ## Code review
 
