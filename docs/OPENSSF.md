@@ -32,7 +32,7 @@ API: https://api.scorecard.dev/projects/github.com/alejandrorodrom/quietreplay
 | OpenSSF Scorecard workflow | `.github/workflows/scorecard.yml` |
 | CodeQL SAST | `.github/workflows/codeql.yml` |
 | SBOM + attestations on release | `.github/workflows/publish.yml` |
-| Coverage + license headers in CI | `.github/workflows/ci.yml` |
+| Coverage + license headers in CI | `.github/workflows/ci.yml` (Gold floors: ≥90% statements / ≥80% branches on `lib/`) |
 | Security / governance docs | `SECURITY.md`, `GOVERNANCE.md`, `docs/SECURITY_ASSURANCE.md` |
 | Branch ruleset helper | `scripts/configure-github-protection.sh` |
 

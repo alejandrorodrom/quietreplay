@@ -52,8 +52,8 @@ CodeQL, and classic e2e. External e2e runs afterward as informational
 - When fixing a bug, add a **regression test** when practical (aim for most fixes).
 - Run `pnpm test` (and e2e if you touch capture flow) before opening a PR.
 - Coverage gates are enforced in CI (`pnpm run test:coverage`). Current floor is
-  Silver-oriented (≥80% statements / ≥65% branches on `lib/`); raise toward
-  Gold (90% / 80%) as tests grow. See [docs/OPENSSF.md](./docs/OPENSSF.md).
+  Gold-oriented (≥90% statements / ≥80% branches on `lib/`). See
+  [docs/OPENSSF.md](./docs/OPENSSF.md).
 
 ## Code review
 

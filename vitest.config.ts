@@ -9,12 +9,12 @@ export default defineConfig({
       reporter: ['text', 'text-summary', 'lcov'],
       include: ['lib/**/*.ts'],
       exclude: ['**/*.d.ts'],
-      // Enforced Silver-level floor. Raise toward Gold (90% statements / 80% branches).
+      // Enforced Gold-level OpenSSF floors (statement / branch).
       thresholds: {
-        statements: 80,
-        branches: 65,
+        statements: 90,
+        branches: 80,
         functions: 90,
-        lines: 85,
+        lines: 90,
       },
     },
   },
