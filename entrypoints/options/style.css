@@ -117,6 +117,10 @@ details[open] {
   font-size: 0.85rem;
 }
 
+#hiding-video-warning:empty {
+  display: none;
+}
+
 button[type="submit"] {
   min-height: 48px;
   padding: 0.6rem 1rem;

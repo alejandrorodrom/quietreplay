@@ -582,6 +582,11 @@ select {
   list-style: none;
 }
 
+.timeline li.coverage-gap {
+  color: var(--muted);
+  font-style: italic;
+}
+
 .timeline li,
 .plain-list li,
 .console-list li,

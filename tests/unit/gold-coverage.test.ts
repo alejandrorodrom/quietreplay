@@ -376,6 +376,55 @@ describe('zip/har/report extras for gold coverage', () => {
     expect(markdown).toMatch(/paso|step|No /i);
     expect(report.files.video).toBe('video.webm');
   });
+
+  it('writes localized coverage notes, including a closed tab and bodies off', async () => {
+    const { markdown, report } = await buildReport(
+      [
+        {
+          kind: 'env',
+          t: 1,
+          userAgent: 'ua',
+          viewport: [1, 1],
+          dpr: 1,
+          locale: 'es',
+          timezone: 'UTC',
+          url: 'https://example.com',
+          title: 'T',
+        },
+      ],
+      { ...DEFAULT_SETTINGS, locale: 'es' },
+      {
+        baseT: 1,
+        extensionVersion: '1',
+        hasHar: false,
+        hasVideo: false,
+        screenshotFiles: [],
+        coverage: {
+          startedAt: '2027-01-01T00:00:00.000Z',
+          stoppedAt: '2027-01-01T00:01:00.000Z',
+          stopReason: 'tab-closed',
+          truncated: true,
+          dropped: 'start',
+          cap: 'bodies',
+          bridge: [
+            {
+              from: '2027-01-01T00:00:00.000Z',
+              to: '2027-01-01T00:01:00.000Z',
+            },
+          ],
+          deniedOrigins: ['https://denied.test/*'],
+          network: 'off',
+          videoIncluded: false,
+          videoRedacted: false,
+          hidingEnabled: false,
+        },
+      },
+    );
+    expect(report.coverage?.stopReason).toBe('tab-closed');
+    expect(markdown).toContain('se cerró la pestaña');
+    expect(markdown).toContain('https://denied.test/*');
+    expect(markdown).toContain('No se guardaron los datos de las peticiones.');
+  });
 });
 
 describe('bundle load error paths', () => {

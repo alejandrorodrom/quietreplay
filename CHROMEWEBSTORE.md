@@ -40,7 +40,8 @@ What you get
 - Screenshots at key moments
 - Optional tab video
 - Optional network list (HAR) for what the page loaded
-- Optional hiding of passwords and common private details in the saved files (beta); the video stays as you saw the screen
+- Optional hiding of passwords and common private details in the saved files (beta); the video stays as you saw the screen. You can leave the video out of the ZIP
+- A note in the saved report of when QuietReplay was watching, and a warning if a size cap dropped the start of the session
 
 How to use it
 1. Open a normal http or https page
@@ -74,7 +75,8 @@ Qué incluye
 - Capturas en momentos clave
 - Video opcional de la pestaña
 - Lista opcional de red (HAR) de lo que cargó la página
-- Opción beta para ocultar contraseñas y datos privados habituales en los archivos guardados; el video queda como viste la pantalla
+- Opción beta para ocultar contraseñas y datos privados habituales en los archivos guardados; el video queda como viste la pantalla. Puedes dejar el video fuera del ZIP
+- En el informe guardado, una nota de cuándo QuietReplay estaba observando, y un aviso si un límite de tamaño quitó el inicio de la sesión
 
 Cómo usarla
 1. Abre una página normal http o https
@@ -335,7 +337,7 @@ Docs: https://learn.microsoft.com/en-us/microsoft-edge/extensions/update/api/usi
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
-| 2.1.2 | 2027-01-01 | Hide more private details when that option is on: text-area keys, form bodies, console secrets, URL tokens, API-key headers | Draft |
+| 2.1.2 | 2027-01-01 | Hide more private details when that option is on; coverage in the saved report; keep the latest notes when a size cap is hit; warn when hiding and video are both on; option to leave the video out of the ZIP | Draft |
 | 2.1.1 | 2026-11-26 | Initial store submission package | Draft |
 
 ---
@@ -346,7 +348,8 @@ Docs: https://learn.microsoft.com/en-us/microsoft-edge/extensions/update/api/usi
 
 - Cannot record `chrome://`, `edge://`, Web Store / Add-ons pages, or other extension pages (browser restriction).  
 - Host access is optional and requested when recording starts for that origin.  
-- Private-details redaction is beta; video is not redacted.  
+- Private-details redaction is beta; video is not redacted. You can leave the video out of the ZIP.  
+- A size cap keeps the latest notes and drops the start; the popup says when that happens.  
 - One page recording at a time.
 
 ### Rejection History

@@ -270,6 +270,11 @@ describe('ZIP', () => {
     expect(report.summary.errors).toBe(1);
     expect(report.summary.failedRequests).toBe(1);
     expect(report.redaction.enabled).toBe(false);
+    expect(report.coverage?.stopReason).toBe('user');
+    expect(report.coverage?.truncated).toBe(false);
+    const markdown = await zip.file('report.md')!.async('string');
+    expect(markdown).toContain('What was observed');
+    expect(markdown).toContain('fetch and XHR');
 
     const consoleLog = JSON.parse(
       await zip.file('console.json')!.async('string'),

@@ -58,6 +58,10 @@ Graba una página cada vez. El video es el de la pestaña donde pulsaste **Graba
 
 Mientras grabas aparece **Nombre del archivo**. Puedes cambiarlo. Si lo dejas así, se usa ese nombre. El campo se oculta mientras se guarda.
 
+Si la grabación llega a 8.000 notas, o los datos de la página llegan a su límite de tamaño, la ventana lo dice. La grabación sigue y se conserva el final de la sesión. El icono de la barra muestra **!** hasta que guardas.
+
+Si **Grabar un video** está activado, aparece **Incluir el video** antes de guardar. Ocultar nunca tapa el video. Si ocultar está activado, la casilla empieza desmarcada y la ventana avisa de que ocultar no tapa el video.
+
 Si **Grabar un video** está activado, bajo el botón sale una de estas frases:
 
 - **Empezando el video…**
@@ -75,6 +79,7 @@ Si **Grabar un video** está activado, bajo el botón sale una de estas frases:
 | Marca | Significado |
 |-------|-------------|
 | **REC** | Esta pestaña se está grabando. |
+| **!** | Esta pestaña sigue grabando y un límite de tamaño quitó el inicio de la sesión. |
 | **…** | Esta pestaña se está guardando. |
 | **✓** | Acaba de guardarse. Desaparece al momento. |
 
@@ -103,7 +108,7 @@ La carpeta, el idioma y **Ocultar contraseñas y datos privados** se usan al pul
 | **Idioma** | El de Chrome | English o Español, para QuietReplay y para el informe legible. |
 | **Guardar lo que carga la página** | Activado | Guarda los datos que la página envía y recibe. Apágalo si el archivo quedaría demasiado grande. El archivo sigue anotando que hubo una petición. |
 | **Grabar un video** | Activado | Un video de la página, para verlo después. |
-| **Ocultar contraseñas y datos privados (beta)** | Apagado | Beta. Tapa contraseñas y datos privados en todos los archivos guardados (incluida la lista de red), y pone borrosos los campos en las capturas. El video es la pantalla tal como la viste. |
+| **Ocultar contraseñas y datos privados (beta)** | Apagado | Beta. Tapa contraseñas y datos privados en todos los archivos guardados (incluida la lista de red), y pone borrosos los campos en las capturas. El video es la pantalla tal como la viste. Si esto y **Grabar un video** están activos a la vez, Ajustes dice que ocultar no tapa el video. |
 | **Carpeta en Descargas** | `quietreplay` | Los archivos van dentro de esta carpeta. Si la borras, se usa el nombre `quietreplay`. Se quitan las barras. |
 | **Más formas de ocultar** | Vacío | Solo se usa si **Ocultar contraseñas y datos privados** está activado. Se abre solo si ya guardaste algo aquí. |
 
@@ -121,7 +126,7 @@ Si se guardó bien, la página dice **Ajustes guardados**.
 
 ## Qué se graba
 
-El archivo guarda todo el tiempo desde **Grabar** hasta **Detener y guardar**. No hay un límite de tiempo.
+El archivo guarda las notas desde **Grabar** hasta **Detener y guardar**. Si la sesión llega a 8.000 notas, o los datos de la página llegan a su límite de tamaño, QuietReplay sigue grabando y conserva el final. El inicio que se quitó queda nombrado en el informe. Si cierras la pestaña, la grabación se descarta.
 
 | Entra | No entra |
 |-------|----------|
@@ -149,7 +154,7 @@ Al abrir el ZIP hay:
 | Archivo | Qué es |
 |---------|--------|
 | `report.md` | Un informe legible en el idioma que tenías elegido: qué hiciste, errores de la página, lo que no cargó y tu navegador (nombre, tamaño de la ventana, densidad de la pantalla, idioma, zona horaria). |
-| `report.json` | Los mismos datos en un archivo estructurado. El nombre del esquema es `quietreplay/v1`. |
+| `report.json` | Los mismos datos en un archivo estructurado. El nombre del esquema es `quietreplay/v1`. También incluye `coverage`: cuándo empezó y paró la captura, por qué se detuvo, si un límite recortó el inicio, cuándo QuietReplay estaba observando la página y si se denegó el acceso a un sitio. |
 | `console.json` | Los mensajes de la página, con la hora y el tipo de mensaje. |
 | `events.json` | La línea de tiempo completa. |
 | `network.har` | Las peticiones de la página, solo si hubo alguna. HAR es una forma habitual de guardar una lista de peticiones. No hace falta para entender la grabación. |
@@ -186,7 +191,9 @@ Si el archivo no se puede usar, la página dice una de estas frases:
 | El nombre | El nombre de la lista. |
 | El título de la página y la dirección | Dónde se grabó. |
 | La línea de tiempo | Inicio, fin, duración en segundos y la versión de QuietReplay. |
-| **Se ocultaron datos privados al guardar** | Solo si ocultar estaba activado al guardar el archivo. |
+| **Se aplicó el filtro de datos privados (heurístico) al guardar** | Solo si ocultar estaba activado al guardar el archivo. |
+| Un aviso bajo esa marca | Sale si un límite de tamaño quitó el inicio de la sesión, o si el archivo incluye un video que ocultar no tapó. |
+| Huecos en **Qué hiciste** | Un momento en el que QuietReplay no estaba observando las notas de la página, o un sitio que no se pudo grabar. |
 | **De un vistazo** | Cuentas de **Errores**, **No cargó**, **Clics** y **Capturas**. |
 | **Tiempo de la grabación** | Un reloj como `+0.0s`. Sigue al video. |
 | **Video** | El reproductor, ocupando el espacio junto a los pasos, o **Esta grabación no tiene video.** La imagen se ve entera. |

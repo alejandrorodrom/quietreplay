@@ -86,6 +86,38 @@
         "enabled": { "type": "boolean" },
         "customRules": { "type": "integer" }
       }
+    },
+    "coverage": {
+      "type": "object",
+      "required": [
+        "startedAt",
+        "stoppedAt",
+        "stopReason",
+        "truncated",
+        "dropped",
+        "cap",
+        "bridge",
+        "deniedOrigins",
+        "network",
+        "videoIncluded",
+        "videoRedacted",
+        "hidingEnabled"
+      ],
+      "properties": {
+        "startedAt": { "type": "string" },
+        "stoppedAt": { "type": "string" },
+        "stopReason": { "type": "string" },
+        "truncated": { "type": "boolean" },
+        "dropped": { "type": ["string", "null"] },
+        "cap": { "type": ["string", "null"] },
+        "bridge": { "type": "array" },
+        "deniedOrigins": { "type": "array", "items": { "type": "string" } },
+        "network": { "type": "string" },
+        "videoIncluded": { "type": "boolean" },
+        "videoRedacted": { "type": "boolean" },
+        "hidingEnabled": { "type": "boolean" }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false

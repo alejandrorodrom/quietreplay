@@ -20,6 +20,15 @@ export const es: Record<MessageKey, string> = {
   videoOn: 'El video también se está grabando',
   videoOff: 'Empezando el video…',
   videoError: 'No se pudo grabar el video. El resto sí se guarda.',
+  capEvents:
+    'La grabación llegó a 8.000 notas. QuietReplay sigue grabando y conserva el final de la sesión.',
+  capBodies:
+    'La grabación llegó al límite de datos de la página. QuietReplay sigue grabando y conserva el final de la sesión.',
+  hidingVideoWarn:
+    'Ocultar está activado, pero el video es la pantalla tal como la viste. Desmarca Incluir el video si vas a compartir este archivo.',
+  includeVideo: 'Incluir el video',
+  includeVideoHint:
+    'Ocultar nunca tapa el video. Déjalo apagado si vas a compartir el archivo.',
   arm: 'Grabar',
   stop: 'Detener',
   stopAndSave: 'Detener y guardar',
@@ -60,6 +69,23 @@ export const es: Record<MessageKey, string> = {
   saveSettings: 'Guardar ajustes',
   settingsSaved: 'Ajustes guardados',
   reportTitle: 'Informe de QuietReplay',
+  reportCoverage: 'Qué se observó',
+  reportCoverageWindow: 'La captura fue de {from} a {to}.',
+  reportCoverageStop: 'Se detuvo por: {reason}.',
+  reportCoverageStopUser: 'pulsaste Detener y guardar',
+  reportCoverageStopTab: 'se cerró la pestaña',
+  reportCoverageNetwork:
+    'Las notas de red son solo las peticiones fetch y XHR que hizo la página. No son la lista completa del navegador.',
+  reportCoverageNetworkOff: 'No se guardaron los datos de las peticiones.',
+  reportCoverageComplete: 'No se recortó la lista de notas.',
+  reportCoverageTruncated:
+    'Un límite de tamaño recortó el inicio de la sesión. Se conservó el final.',
+  reportCoverageDenied: 'Se denegó el acceso al sitio: {origins}.',
+  reportCoverageHidingOn:
+    'Se aplicó el filtro de datos privados (heurístico) al guardar.',
+  reportCoverageHidingOff: 'El filtro de datos privados estaba apagado.',
+  reportCoverageVideoPlain:
+    'El video está incluido y el filtro de datos privados no lo tapa.',
   reportSteps: 'Qué hiciste',
   reportErrors: 'Errores de la página',
   reportFailed: 'Lo que no cargó',
@@ -113,7 +139,15 @@ export const es: Record<MessageKey, string> = {
   viewerFiles: 'Archivos del ZIP',
   viewerNoVideo: 'Esta grabación no tiene video.',
   viewerNoConsole: 'No hay mensajes con este filtro.',
-  viewerRedactionOn: 'Se ocultaron datos privados al guardar',
+  viewerRedactionOn:
+    'Se aplicó el filtro de datos privados (heurístico) al guardar',
+  viewerCoverageTruncated:
+    'Se quitó el inicio de esta sesión al llegar a un límite. Se conservó el final.',
+  viewerCoverageBridge:
+    'QuietReplay no estaba observando las notas de la página en este momento.',
+  viewerCoverageDenied: 'Se denegó el acceso al sitio {origin}.',
+  viewerCoverageVideoPlain:
+    'Este archivo incluye un video. Ocultar no tapa el video.',
   viewerWindowMeta: '{from} → {to} ({seconds}s) · QuietReplay {version}',
   viewerSummaryErrors: 'Errores',
   viewerSummaryFailed: 'No cargó',

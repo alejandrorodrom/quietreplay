@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+import { fallbackCoverage, type ReportCoverage } from './coverage';
 import { displayKey, maybeMaskKey } from './describe-target';
 import { t } from './i18n';
 import {
@@ -65,6 +66,7 @@ export type ReportJson = {
     enabled: boolean;
     customRules: number;
   };
+  coverage?: ReportCoverage;
 };
 
 function envFrom(events: CapturedEvent[]) {
@@ -81,6 +83,7 @@ export async function buildReport(
     hasHar: boolean;
     hasVideo: boolean;
     baseT: number;
+    coverage?: ReportCoverage;
   },
 ): Promise<{ report: ReportJson; markdown: string }> {
   const custom = settings.customRedactionRules;
@@ -203,6 +206,12 @@ export async function buildReport(
       enabled: obfuscate,
       customRules: custom.length,
     },
+    coverage:
+      opts.coverage ??
+      fallbackCoverage(events, {
+        hidingEnabled: obfuscate,
+        videoIncluded: opts.hasVideo,
+      }),
   };
 
   const md = buildMarkdown(report, locale, custom, obfuscate);
@@ -221,6 +230,55 @@ function buildMarkdown(
   lines.push('');
   lines.push(`${report.createdAt}`);
   lines.push('');
+  if (report.coverage) {
+    lines.push(`## ${t(locale, 'reportCoverage')}`);
+    lines.push(
+      `- ${t(locale, 'reportCoverageWindow', {
+        from: report.coverage.startedAt,
+        to: report.coverage.stoppedAt,
+      })}`,
+    );
+    lines.push(
+      `- ${t(locale, 'reportCoverageStop', {
+        reason:
+          report.coverage.stopReason === 'tab-closed'
+            ? t(locale, 'reportCoverageStopTab')
+            : t(locale, 'reportCoverageStopUser'),
+      })}`,
+    );
+    lines.push(
+      `- ${
+        report.coverage.truncated
+          ? t(locale, 'reportCoverageTruncated')
+          : t(locale, 'reportCoverageComplete')
+      }`,
+    );
+    if (report.coverage.deniedOrigins.length) {
+      lines.push(
+        `- ${t(locale, 'reportCoverageDenied', {
+          origins: report.coverage.deniedOrigins.join(', '),
+        })}`,
+      );
+    }
+    lines.push(
+      `- ${
+        report.coverage.hidingEnabled
+          ? t(locale, 'reportCoverageHidingOn')
+          : t(locale, 'reportCoverageHidingOff')
+      }`,
+    );
+    if (report.coverage.hidingEnabled && report.coverage.videoIncluded) {
+      lines.push(`- ${t(locale, 'reportCoverageVideoPlain')}`);
+    }
+    lines.push(
+      `- ${
+        report.coverage.network === 'off'
+          ? t(locale, 'reportCoverageNetworkOff')
+          : t(locale, 'reportCoverageNetwork')
+      }`,
+    );
+    lines.push('');
+  }
   lines.push(`## ${t(locale, 'reportSteps')}`);
   if (!report.steps.length) {
     lines.push(`- ${t(locale, 'reportNoSteps')}`);

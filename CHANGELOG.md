@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.1.2] - 2027-01-01
 
+### Added
+
+- `report.json` includes a machine-readable `coverage` object: when capture started and stopped, why it stopped, whether a size cap trimmed the start, bridge intervals, denied site access, and whether the video is in the file
+- The saved-files page shows those gaps on the step timeline
+- While recording, the popup can leave the video out of the ZIP
+- When hiding and video are both on, QuietReplay warns in the popup, in Settings, and when saving
+
+### Changed
+
+- Hitting 8,000 notes or the saved-page-data limit keeps recording, keeps the latest part of the session, and says so in the popup. The toolbar badge shows `!` until you save
+- The saved-page-data limit counts request bodies and XHR response bodies as well as fetch response bodies
+- The saved-files badge says the private-details filter was applied when the file was saved, and that hiding does not cover the video
+
 ### Fixed
 
 - With “Hide passwords and private details” on, letters typed in text areas and `contenteditable` fields are stored as `*`

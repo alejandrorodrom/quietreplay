@@ -26,6 +26,7 @@ import {
   type ConsoleLine,
   type LoadedCase,
 } from '../../lib/load-case';
+import { coverageGaps } from '../../lib/coverage';
 import type { ReportJson } from '../../lib/report';
 import type { Locale, Settings } from '../../lib/types';
 import type { MessageKey } from '../../locales/en';
@@ -461,6 +462,18 @@ function renderDetail() {
   } else {
     badge.hidden = true;
   }
+  const coverageNote = document.getElementById('coverage-note');
+  if (coverageNote) {
+    const bits: string[] = [];
+    if (report.coverage?.truncated) {
+      bits.push(t(locale, 'viewerCoverageTruncated'));
+    }
+    if (report.redaction.enabled && report.files.video) {
+      bits.push(t(locale, 'viewerCoverageVideoPlain'));
+    }
+    coverageNote.hidden = bits.length === 0;
+    coverageNote.textContent = bits.join(' ');
+  }
 
   const summary = document.getElementById('summary-row')!;
   summary.replaceChildren();
@@ -499,18 +512,44 @@ function renderDetail() {
   const stepsList = document.getElementById('steps-list')!;
   const stepsEmpty = document.getElementById('steps-empty')!;
   stepsList.replaceChildren();
-  if (report.steps.length === 0) {
+  const gaps = coverageGaps(report.coverage, report.window.from);
+  if (report.steps.length === 0 && gaps.length === 0) {
     stepsEmpty.hidden = false;
     stepsEmpty.textContent = t(locale, 'reportNoSteps');
   } else {
     stepsEmpty.hidden = true;
-    for (const step of report.steps) {
+    type TimelineRow =
+      | { t: number; kind: 'step'; step: (typeof report.steps)[number] }
+      | { t: number; kind: 'gap'; text: string };
+    const rows: TimelineRow[] = [
+      ...gaps.map((gap) => ({
+        t: gap.t,
+        kind: 'gap' as const,
+        text:
+          gap.kind === 'truncated'
+            ? t(locale, 'viewerCoverageTruncated')
+            : gap.kind === 'denied'
+              ? t(locale, 'viewerCoverageDenied', { origin: gap.origin ?? '' })
+              : t(locale, 'viewerCoverageBridge'),
+      })),
+      ...report.steps.map((step) => ({
+        t: step.t,
+        kind: 'step' as const,
+        step,
+      })),
+    ].sort((a, b) => a.t - b.t);
+    for (const row of rows) {
       const li = document.createElement('li');
       const tEl = document.createElement('span');
       tEl.className = 't';
-      tEl.textContent = formatOffset(step.t);
-      li.append(tEl, document.createTextNode(describeStep(step)));
-      attachSeekable(li, step.t);
+      tEl.textContent = formatOffset(row.t);
+      if (row.kind === 'gap') {
+        li.className = 'coverage-gap';
+        li.append(tEl, document.createTextNode(row.text));
+      } else {
+        li.append(tEl, document.createTextNode(describeStep(row.step)));
+        attachSeekable(li, row.step.t);
+      }
       stepsList.append(li);
     }
   }

@@ -14,6 +14,7 @@ import {
   maybeRedactText,
   maybeRedactUrl,
 } from './maybe-redact';
+import type { ReportCoverage } from './coverage';
 import type { CustomRedactionRule } from './redact';
 import { buildReport } from './report';
 import type { CapturedEvent, Settings } from './types';
@@ -54,6 +55,7 @@ export async function buildZipBlob(
     extensionVersion: string;
     videoBlob?: Blob | null;
     extensionId?: string;
+    coverage?: ReportCoverage;
   },
 ): Promise<{ blob: Blob; filename: string }> {
   const custom = settings.customRedactionRules;
@@ -137,6 +139,7 @@ export async function buildZipBlob(
     screenshotFiles,
     hasHar: hasNetwork,
     hasVideo,
+    coverage: opts.coverage,
     baseT,
   });
 

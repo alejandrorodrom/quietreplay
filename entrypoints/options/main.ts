@@ -67,6 +67,7 @@ function applyLabels(locale: Locale) {
   setText('blur-help', locale, 'customBlurHint');
   saveBtn.textContent = t(locale, 'saveSettings');
   savedEl.textContent = t(locale, 'settingsSaved');
+  updateHidingVideoWarning(locale);
 }
 
 function fill(settings: Settings) {
@@ -74,6 +75,7 @@ function fill(settings: Settings) {
   bodiesEl.checked = settings.captureBodies;
   videoEl.checked = settings.videoEnabled;
   obfuscationEl.checked = settings.obfuscationEnabled;
+  updateHidingVideoWarning(settings.locale);
   folderEl.value = settings.downloadSubfolder;
   redactEl.value = settings.customRedactionRules
     .map((r) => r.pattern)
@@ -171,6 +173,20 @@ form.addEventListener('submit', async (e) => {
 
 localeEl.addEventListener('change', () => {
   applyLabels(localeEl.value as Locale);
+});
+
+function updateHidingVideoWarning(locale: Locale) {
+  const warn = document.getElementById('hiding-video-warning')!;
+  const both = videoEl.checked && obfuscationEl.checked;
+  const next = both ? t(locale, 'hidingVideoWarn') : '';
+  if (warn.textContent !== next) warn.textContent = next;
+}
+
+videoEl.addEventListener('change', () => {
+  updateHidingVideoWarning(localeEl.value as Locale);
+});
+obfuscationEl.addEventListener('change', () => {
+  updateHidingVideoWarning(localeEl.value as Locale);
 });
 
 void load();

@@ -11,6 +11,19 @@ y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [2.1.2] - 2027-01-01
 
+### Añadido
+
+- `report.json` incluye un objeto `coverage` legible por máquina: cuándo empezó y paró la captura, por qué se detuvo, si un límite recortó el inicio, los intervalos con el puente conectado, el acceso denegado a un sitio y si el video está en el archivo
+- La página de archivos guardados muestra esos huecos en la línea de pasos
+- Mientras se graba, la ventana puede dejar el video fuera del ZIP
+- Si ocultar y el video están activos a la vez, QuietReplay avisa en la ventana, en Ajustes y al guardar
+
+### Cambiado
+
+- Al llegar a 8.000 notas o al límite de datos de la página, la grabación sigue, se conserva el final de la sesión y la ventana lo dice. El icono muestra `!` hasta que guardas
+- El límite de datos de la página cuenta los cuerpos de petición y las respuestas XHR, además de las respuestas fetch
+- El aviso de la página de archivos dice que el filtro de datos privados se aplicó al guardar, y que ocultar no tapa el video
+
 ### Corregido
 
 - Con «Ocultar contraseñas y datos privados» activado, las letras escritas en áreas de texto y en campos `contenteditable` se guardan como `*`

@@ -10,9 +10,18 @@ export const MAX_CAPTURE_EVENTS = 8_000;
 /** Aggregate retained network-body characters (request+response text). */
 export const MAX_NETWORK_BODY_CHARS = 25 * 1024 * 1024;
 
-export type PushResult = 'ok' | 'full';
+export type PushResult = 'ok' | 'trimmed';
 
-/** Holds every event from Record to Stop, up to {@link MAX_CAPTURE_EVENTS}. */
+export type PushOutcome = {
+  result: PushResult;
+  dropped?: CapturedEvent;
+};
+
+/**
+ * Holds events from Record to Stop, up to {@link MAX_CAPTURE_EVENTS}.
+ * When the cap is reached the oldest event is dropped so the end of the
+ * session (where a failure usually sits) is kept.
+ */
 export class CircularBuffer {
   private events: CapturedEvent[] = [];
 
@@ -20,11 +29,14 @@ export class CircularBuffer {
     return this.events.length;
   }
 
-  /** @returns `full` when the next push would exceed the event cap. */
-  push(event: CapturedEvent): PushResult {
-    if (this.events.length >= MAX_CAPTURE_EVENTS) return 'full';
+  push(event: CapturedEvent): PushOutcome {
+    if (this.events.length >= MAX_CAPTURE_EVENTS) {
+      const dropped = this.events.shift();
+      this.events.push(event);
+      return { result: 'trimmed', dropped };
+    }
     this.events.push(event);
-    return this.events.length >= MAX_CAPTURE_EVENTS ? 'full' : 'ok';
+    return { result: 'ok' };
   }
 
   snapshot(): CapturedEvent[] {
@@ -38,4 +50,19 @@ export class CircularBuffer {
 
 export function networkBodyChars(body: string | undefined): number {
   return typeof body === 'string' ? body.length : 0;
+}
+
+export function eventBodyChars(event: CapturedEvent): number {
+  if (event.kind !== 'network') return 0;
+  return (
+    networkBodyChars(event.requestBody) + networkBodyChars(event.responseBody)
+  );
+}
+
+export function networkBodyKey(
+  method: string | undefined,
+  url: string | undefined,
+  t: number | undefined,
+): string {
+  return `${method}|${url}|${t}`;
 }

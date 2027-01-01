@@ -24,6 +24,8 @@
           </button>
         </div>
         <p id="video-status" class="video-status" hidden></p>
+        <p id="cap-warning" class="cap-warning" role="alert"></p>
+        <p id="hiding-video-warning" class="hiding-video-warning" role="status"></p>
         <div class="field" id="filename-field" hidden>
           <label for="filename">File name</label>
           <span id="filename-hint" class="hint"
@@ -38,6 +40,18 @@
             enterkeyhint="done"
             aria-describedby="filename-hint"
           />
+        </div>
+        <div class="field check-row" id="include-video-field" hidden>
+          <input
+            type="checkbox"
+            id="include-video"
+            name="includeVideo"
+            aria-describedby="include-video-hint"
+          />
+          <label for="include-video">Include the video</label>
+          <span id="include-video-hint" class="hint"
+            >The video is never covered by hiding.</span
+          >
         </div>
         <div class="field">
           <label for="locale">Language</label>

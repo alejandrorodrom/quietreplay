@@ -9,7 +9,8 @@ QuietReplay no recoge, no envía y no vende tus datos.
 - Funciona dentro de Chrome, en tu equipo.
 - Solo graba la página cuando pulsas **Grabar**.
 - Guarda un archivo en tu carpeta de Descargas.
-- Puede ocultar contraseñas y datos privados en el archivo, y poner borrosos los campos en las capturas. Esa opción viene apagada. El video es la pantalla tal como la viste.
+- Puede ocultar contraseñas y datos privados en el archivo, y poner borrosos los campos en las capturas. Esa opción viene apagada. El video es la pantalla tal como la viste. Puedes dejar el video fuera del archivo guardado.
+- Si la grabación llega a un límite de tamaño, QuietReplay conserva las notas más recientes y quita el inicio. El informe guardado dice que ocurrió.
 
 ## Qué no hace
 

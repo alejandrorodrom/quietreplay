@@ -18,6 +18,15 @@ export const en = {
   videoOn: 'The video is recording too',
   videoOff: 'Starting the video…',
   videoError: 'The video could not be recorded. Everything else is still saved.',
+  capEvents:
+    'The recording reached 8,000 notes. QuietReplay is still recording and is keeping the latest part of the session.',
+  capBodies:
+    'The recording reached the limit for saved page data. QuietReplay is still recording and is keeping the latest part of the session.',
+  hidingVideoWarn:
+    'Hiding is on, but the video is the screen as you saw it. Uncheck Include the video if you will share this file.',
+  includeVideo: 'Include the video',
+  includeVideoHint:
+    'The video is never covered by hiding. Leave this off if the file will be shared.',
   arm: 'Record',
   stop: 'Stop',
   stopAndSave: 'Stop and save',
@@ -58,6 +67,23 @@ export const en = {
   saveSettings: 'Save settings',
   settingsSaved: 'Settings saved',
   reportTitle: 'QuietReplay report',
+  reportCoverage: 'What was observed',
+  reportCoverageWindow: 'Capture ran from {from} to {to}.',
+  reportCoverageStop: 'Stopped because: {reason}.',
+  reportCoverageStopUser: 'you pressed Stop and save',
+  reportCoverageStopTab: 'the tab was closed',
+  reportCoverageNetwork:
+    'Network notes are only the fetch and XHR calls the page made. They are not a full browser list.',
+  reportCoverageNetworkOff: 'Page request bodies were not saved.',
+  reportCoverageComplete: 'The note stream was not trimmed.',
+  reportCoverageTruncated:
+    'A size cap trimmed the start of the session. The end was kept.',
+  reportCoverageDenied: 'Site access was denied for: {origins}.',
+  reportCoverageHidingOn:
+    'The private-details filter (heuristic) was applied when this was saved.',
+  reportCoverageHidingOff: 'The private-details filter was off.',
+  reportCoverageVideoPlain:
+    'The video is included and was not covered by the private-details filter.',
   reportSteps: 'What you did',
   reportErrors: 'Page errors',
   reportFailed: 'What did not load',
@@ -111,7 +137,15 @@ export const en = {
   viewerFiles: 'Files in the ZIP',
   viewerNoVideo: 'No video in this recording.',
   viewerNoConsole: 'No messages for this filter.',
-  viewerRedactionOn: 'Private details were hidden when this was saved',
+  viewerRedactionOn:
+    'The private-details filter (heuristic) was applied when this was saved',
+  viewerCoverageTruncated:
+    'The start of this session was dropped after a size cap. The end was kept.',
+  viewerCoverageBridge:
+    'QuietReplay was not watching the page notes at this moment.',
+  viewerCoverageDenied: 'Site access was denied for {origin}.',
+  viewerCoverageVideoPlain:
+    'This file includes a video. Hiding does not cover the video.',
   viewerWindowMeta: '{from} → {to} ({seconds}s) · QuietReplay {version}',
   viewerSummaryErrors: 'Errors',
   viewerSummaryFailed: 'Did not load',

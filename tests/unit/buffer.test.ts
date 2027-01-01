@@ -1,7 +1,12 @@
+/**
+ * Copyright QuietReplay contributors.
+ * SPDX-License-Identifier: MIT
+ */
 import { describe, expect, it } from 'vitest';
 import {
   CircularBuffer,
   MAX_CAPTURE_EVENTS,
+  eventBodyChars,
   networkBodyChars,
 } from '../../lib/buffer';
 
@@ -38,36 +43,38 @@ describe('CircularBuffer', () => {
           id: `s${i}`,
           mime: 'image/jpeg',
           dataUrl: 'data:image/jpeg;base64,QQ==',
-        }),
+        }).result,
       ).toBe('ok');
     }
     const shots = buf.snapshot().filter((e) => e.kind === 'screenshot');
     expect(shots).toHaveLength(25);
   });
 
-  it('returns full when the event cap is reached', () => {
+  it('drops the oldest event when the cap is reached', () => {
     const buf = new CircularBuffer();
     const now = Date.now();
-    let last: 'ok' | 'full' = 'ok';
     for (let i = 0; i < MAX_CAPTURE_EVENTS; i++) {
-      last = buf.push({
-        kind: 'console',
-        t: now + i,
-        level: 'log',
-        args: [String(i)],
-      });
+      expect(
+        buf.push({
+          kind: 'console',
+          t: now + i,
+          level: 'log',
+          args: [String(i)],
+        }).result,
+      ).toBe('ok');
     }
-    expect(last).toBe('full');
+    const overflow = buf.push({
+      kind: 'console',
+      t: now + MAX_CAPTURE_EVENTS,
+      level: 'log',
+      args: ['overflow'],
+    });
+    expect(overflow.result).toBe('trimmed');
+    expect(overflow.dropped).toMatchObject({ args: ['0'] });
     expect(buf.size).toBe(MAX_CAPTURE_EVENTS);
-    expect(
-      buf.push({
-        kind: 'console',
-        t: now + MAX_CAPTURE_EVENTS,
-        level: 'log',
-        args: ['overflow'],
-      }),
-    ).toBe('full');
-    expect(buf.size).toBe(MAX_CAPTURE_EVENTS);
+    const snap = buf.snapshot();
+    expect(snap[0]).toMatchObject({ args: ['1'] });
+    expect(snap[snap.length - 1]).toMatchObject({ args: ['overflow'] });
   });
 
   it('clears retained events', () => {
@@ -81,6 +88,18 @@ describe('CircularBuffer', () => {
   it('counts network body characters', () => {
     expect(networkBodyChars(undefined)).toBe(0);
     expect(networkBodyChars('abcd')).toBe(4);
+    expect(
+      eventBodyChars({
+        kind: 'network',
+        t: 1,
+        method: 'POST',
+        url: 'https://example.com',
+        status: 200,
+        durationMs: 1,
+        requestBody: 'abc',
+        responseBody: 'de',
+        resourceType: 'fetch',
+      }),
+    ).toBe(5);
   });
 });
-

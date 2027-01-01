@@ -15,6 +15,13 @@ const filenameField = document.getElementById('filename-field')!;
 const filenameEl = document.getElementById('filename') as HTMLInputElement;
 const filenameLabel = filenameField.querySelector('label')!;
 const filenameHint = document.getElementById('filename-hint')!;
+const capWarningEl = document.getElementById('cap-warning')!;
+const hidingVideoWarningEl = document.getElementById('hiding-video-warning')!;
+const includeVideoField = document.getElementById('include-video-field')!;
+const includeVideoEl = document.getElementById(
+  'include-video',
+) as HTMLInputElement;
+const includeVideoHint = document.getElementById('include-video-hint')!;
 const toggleBtn = document.getElementById('toggle') as HTMLButtonElement;
 const optionsLink = document.getElementById('options') as HTMLAnchorElement;
 const viewerLink = document.getElementById('viewer') as HTMLAnchorElement;
@@ -27,6 +34,8 @@ type StatusResponse = {
   videoEnabled?: boolean;
   lastVideoError?: string | null;
   suggestedFilename?: string;
+  capNotice?: 'events' | 'bodies' | null;
+  hidingEnabled?: boolean;
 };
 
 function isRecording(status: TabStatus) {
@@ -70,6 +79,32 @@ function applyLocale(locale: Locale, res: StatusResponse) {
   filenameField.hidden = !recording || status === 'saving';
   if (recording && res.suggestedFilename && !filenameEl.dataset.touched) {
     filenameEl.value = res.suggestedFilename;
+  }
+
+  const showExport = recording && status !== 'saving';
+  const hidingAndVideo = Boolean(res.hidingEnabled && res.videoEnabled);
+  includeVideoField.hidden = !showExport || !res.videoEnabled;
+  (
+    includeVideoField.querySelector('label[for="include-video"]') as HTMLLabelElement
+  ).textContent = t(locale, 'includeVideo');
+  includeVideoHint.textContent = t(locale, 'includeVideoHint');
+  if (showExport && res.videoEnabled && !includeVideoEl.dataset.touched) {
+    includeVideoEl.checked = !res.hidingEnabled;
+  }
+
+  const capText = !showExport
+    ? ''
+    : res.capNotice === 'bodies'
+      ? t(locale, 'capBodies')
+      : res.capNotice === 'events'
+        ? t(locale, 'capEvents')
+        : '';
+  if (capWarningEl.textContent !== capText) capWarningEl.textContent = capText;
+
+  const hidingText =
+    showExport && hidingAndVideo ? t(locale, 'hidingVideoWarn') : '';
+  if (hidingVideoWarningEl.textContent !== hidingText) {
+    hidingVideoWarningEl.textContent = hidingText;
   }
 
   if (!recording || !res.videoEnabled) {
@@ -120,6 +155,10 @@ filenameEl.addEventListener('input', () => {
   filenameEl.dataset.touched = '1';
 });
 
+includeVideoEl.addEventListener('change', () => {
+  includeVideoEl.dataset.touched = '1';
+});
+
 toggleBtn.addEventListener('click', async () => {
   const recording = toggleBtn.dataset.recording === 'true';
   toggleBtn.disabled = true;
@@ -132,8 +171,10 @@ toggleBtn.addEventListener('click', async () => {
     await chrome.runtime.sendMessage({
       type: 'qr:toggle',
       filename: filenameEl.value,
+      includeVideo: includeVideoField.hidden ? true : includeVideoEl.checked,
     });
     filenameEl.dataset.touched = '';
+    includeVideoEl.dataset.touched = '';
   }
   await refresh();
 });
@@ -160,3 +201,6 @@ viewerLink.addEventListener('click', (e) => {
 });
 
 void refresh();
+setInterval(() => {
+  void refresh();
+}, 1000);
