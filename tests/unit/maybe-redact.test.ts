@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  maybeRedactBody,
+  maybeRedactConsoleArg,
   maybeRedactHeaders,
   maybeRedactJsonString,
   maybeRedactText,
@@ -66,5 +68,36 @@ describe('maybeRedact*', () => {
   it('redacts json string when on', () => {
     const out = maybeRedactJsonString(true, '{"password":"hunter2"}');
     expect(out).not.toContain('hunter2');
+  });
+
+  it('passes form bodies through when off', () => {
+    expect(
+      maybeRedactBody(
+        false,
+        'password=hunter2',
+        'application/x-www-form-urlencoded',
+      ),
+    ).toBe('password=hunter2');
+  });
+
+  it('redacts form bodies when on', () => {
+    const out = maybeRedactBody(
+      true,
+      'password=hunter2',
+      'application/x-www-form-urlencoded',
+    );
+    expect(out).not.toContain('hunter2');
+  });
+
+  it('passes console args through when off', () => {
+    expect(
+      maybeRedactConsoleArg(false, '{"password":"hunter2"}'),
+    ).toBe('{"password":"hunter2"}');
+  });
+
+  it('redacts console args when on', () => {
+    expect(
+      maybeRedactConsoleArg(true, '{"password":"hunter2"}'),
+    ).not.toContain('hunter2');
   });
 });

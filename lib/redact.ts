@@ -11,6 +11,7 @@ import {
   highEntropy,
   IPV4_RE,
   IPV6_RE,
+  isSensitiveKey,
   JWT_RE,
   luhnValid,
   PEM_RE,
@@ -18,9 +19,10 @@ import {
   REDACTED,
   SENSITIVE_HEADER_NAMES,
   SENSITIVE_HEADER_SUBSTRINGS,
-  SENSITIVE_KEY_RE,
   USERINFO_URL_RE,
 } from './patterns';
+
+export { isSensitiveKey };
 
 export type CustomRedactionRule = { pattern: string; flags?: string };
 
@@ -77,10 +79,29 @@ export function redactText(
   return t;
 }
 
+const HEADER_URL_NAMES = new Set([
+  'referer',
+  'referrer',
+  'location',
+  'content-location',
+]);
+
+function isIdempotencyKeyHeader(lower: string): boolean {
+  return (
+    lower === 'idempotency-key' ||
+    lower === 'idempotency_key' ||
+    lower.endsWith('-idempotency-key') ||
+    lower.endsWith('_idempotency_key')
+  );
+}
+
 export function isSensitiveHeaderName(name: string): boolean {
   const lower = name.toLowerCase();
   if (SENSITIVE_HEADER_NAMES.has(lower)) return true;
-  return SENSITIVE_HEADER_SUBSTRINGS.some((s) => lower.includes(s));
+  if (SENSITIVE_HEADER_SUBSTRINGS.some((s) => lower.includes(s))) return true;
+  if (lower === 'api-key' || lower === 'apikey') return true;
+  if (isIdempotencyKeyHeader(lower)) return false;
+  return lower.endsWith('-key') || lower.endsWith('_key');
 }
 
 export function redactHeaders(
@@ -95,15 +116,27 @@ export function redactHeaders(
 
   const out: Record<string, string> = {};
   for (const [k, v] of entries) {
-    out[k] = isSensitiveHeaderName(k)
-      ? REDACTED
-      : redactText(String(v), customRules);
+    if (isSensitiveHeaderName(k)) {
+      out[k] = REDACTED;
+    } else if (HEADER_URL_NAMES.has(k.toLowerCase())) {
+      out[k] = redactUrl(String(v), customRules);
+    } else {
+      out[k] = redactText(String(v), customRules);
+    }
   }
   return out;
 }
 
+function namedFieldIsSensitive(obj: Record<string, unknown>): boolean {
+  for (const field of ['name', 'key', 'field'] as const) {
+    const v = obj[field];
+    if (typeof v === 'string' && isSensitiveKey(v)) return true;
+  }
+  return false;
+}
+
 function redactValue(key: string, value: unknown, custom: CustomRedactionRule[]): unknown {
-  if (SENSITIVE_KEY_RE.test(key)) return REDACTED;
+  if (isSensitiveKey(key)) return REDACTED;
   if (typeof value === 'string') return redactText(value, custom);
   if (Array.isArray(value))
     return value.map((v, i) => redactValue(String(i), v, custom));
@@ -116,9 +149,14 @@ export function redactJsonObject(
   obj: Record<string, unknown>,
   customRules: CustomRedactionRule[] = [],
 ): Record<string, unknown> {
+  const hideValue = namedFieldIsSensitive(obj);
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(obj)) {
-    out[k] = redactValue(k, v, customRules);
+    if (hideValue && k === 'value') {
+      out[k] = REDACTED;
+    } else {
+      out[k] = redactValue(k, v, customRules);
+    }
   }
   return out;
 }
@@ -145,28 +183,120 @@ export function redactJsonString(
   return redactText(raw, customRules);
 }
 
+function looksLikeForm(raw: string): boolean {
+  if (!raw || raw.includes('{') || /\s/.test(raw) || !raw.includes('=')) {
+    return false;
+  }
+  return /^[^=&]+=[^&]*(?:&[^=&]+=[^&]*)*$/.test(raw);
+}
+
+function decodeRedacted(text: string): string {
+  return text.replace(/%5BREDACTED%5D/gi, REDACTED);
+}
+
+/** Redact `a=1&b=2` while keeping repeated keys and order. */
+export function redactParamString(
+  raw: string,
+  customRules: CustomRedactionRule[] = [],
+): string {
+  const params = new URLSearchParams(raw);
+  const out = new URLSearchParams();
+  for (const [k, v] of params.entries()) {
+    out.append(k, isSensitiveKey(k) ? REDACTED : redactText(v, customRules));
+  }
+  return decodeRedacted(out.toString());
+}
+
+function redactFormBody(
+  raw: string,
+  customRules: CustomRedactionRule[],
+): string {
+  return redactParamString(raw, customRules);
+}
+
+/** Redact a captured request/response body using its Content-Type when known. */
+export function redactBody(
+  raw: string,
+  contentType: string | undefined,
+  customRules: CustomRedactionRule[] = [],
+): string {
+  const mime = (contentType ?? '').toLowerCase().split(';')[0]!.trim();
+  if (
+    mime === 'application/x-www-form-urlencoded' ||
+    (!mime && looksLikeForm(raw))
+  ) {
+    return redactFormBody(raw, customRules);
+  }
+  return redactJsonString(raw, customRules);
+}
+
+const ABS_URL_RE = /https?:\/\/[^\s"'<>]+/gi;
+const PATH_QUERY_RE = /(^|[\s"'<(])(\/[^\s"'<>]*\?[^\s"'<>]+)/g;
+const QUOTED_PAIR_RE = /"([^"]+)"\s*:\s*"([^"]*)"/g;
+const BARE_PAIR_RE =
+  /(^|[^A-Za-z0-9_])([A-Za-z][A-Za-z0-9_.-]*)=([^\s&"'<>]+)/g;
+
+/** Redact console args, stacks and failed-request lines. */
+export function redactConsoleArg(
+  input: string,
+  customRules: CustomRedactionRule[] = [],
+): string {
+  if (!input) return input;
+  let t = input;
+  const trimmed = t.trim();
+  if (
+    (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+    (trimmed.startsWith('[') && trimmed.endsWith(']'))
+  ) {
+    try {
+      const parsed = JSON.parse(trimmed) as unknown;
+      if (parsed && typeof parsed === 'object') {
+        t = redactJsonString(trimmed, customRules);
+      }
+    } catch {
+      // truncated or invalid JSON: fall through to text rules
+    }
+  }
+  t = t.replace(ABS_URL_RE, (url) => redactUrl(url, customRules));
+  t = t.replace(PATH_QUERY_RE, (_m, lead: string, path: string) => {
+    return lead + redactUrl(path, customRules);
+  });
+  t = t.replace(QUOTED_PAIR_RE, (m, key: string) =>
+    isSensitiveKey(key) ? `"${key}":"${REDACTED}"` : m,
+  );
+  t = t.replace(BARE_PAIR_RE, (m, lead: string, key: string) =>
+    isSensitiveKey(key) ? `${lead}${key}=${REDACTED}` : m,
+  );
+  return redactText(t, customRules);
+}
+
 export function redactUrl(
   url: string,
   customRules: CustomRedactionRule[] = [],
 ): string {
   try {
     const u = new URL(url, 'https://example.invalid');
-    for (const key of [...u.searchParams.keys()]) {
-      if (SENSITIVE_KEY_RE.test(key)) {
-        u.searchParams.set(key, REDACTED);
-      } else {
-        u.searchParams.set(
-          key,
-          redactText(u.searchParams.get(key) ?? '', customRules),
-        );
-      }
+    const pairs = [...u.searchParams.entries()];
+    u.search = '';
+    for (const [key, value] of pairs) {
+      u.searchParams.append(
+        key,
+        isSensitiveKey(key) ? REDACTED : redactText(value, customRules),
+      );
+    }
+    if (u.password) u.password = REDACTED;
+    const hash = u.hash.startsWith('#') ? u.hash.slice(1) : u.hash;
+    if (hash.includes('=')) {
+      u.hash = redactParamString(hash, customRules);
+    } else if (hash) {
+      u.hash = redactText(hash, customRules);
     }
     let out = u.href;
     if (url.startsWith('/') || !/^https?:/i.test(url)) {
       out = u.pathname + u.search + u.hash;
     }
-    // The host and path stay. Only userinfo and query values are secrets.
-    return out.replace(/%5BREDACTED%5D/gi, REDACTED);
+    // The host and path stay. Userinfo, query values and hash params are secrets.
+    return decodeRedacted(out);
   } catch {
     return redactText(url, customRules);
   }

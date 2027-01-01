@@ -5,7 +5,11 @@
 
 import { displayKey, maybeMaskKey } from './describe-target';
 import { t } from './i18n';
-import { maybeRedactText, maybeRedactUrl } from './maybe-redact';
+import {
+  maybeRedactConsoleArg,
+  maybeRedactText,
+  maybeRedactUrl,
+} from './maybe-redact';
 import type { CustomRedactionRule } from './redact';
 import type { CapturedEvent, Locale, Settings } from './types';
 import { mapInChunks } from './yield';
@@ -93,12 +97,12 @@ export async function buildReport(
       if (e.kind !== 'error') throw new Error('unreachable');
       return {
         t: e.t - opts.baseT,
-        message: maybeRedactText(obfuscate, e.message, custom),
+        message: maybeRedactConsoleArg(obfuscate, e.message, custom),
         stack: e.stack
-          ? maybeRedactText(obfuscate, e.stack, custom)
+          ? maybeRedactConsoleArg(obfuscate, e.stack, custom)
           : undefined,
         source: e.source
-          ? maybeRedactText(obfuscate, e.source, custom)
+          ? maybeRedactConsoleArg(obfuscate, e.source, custom)
           : undefined,
       };
     });

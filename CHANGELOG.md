@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.2] - 2027-01-01
+
+### Fixed
+
+- With “Hide passwords and private details” on, letters typed in text areas and `contenteditable` fields are stored as `*`
+- Form bodies (`application/x-www-form-urlencoded`) and `{name, value}` fields hide values of sensitive keys
+- Console lines and failed requests hide secrets in URLs and in logged JSON objects
+- Saved URLs hide `code`, `state`, `key`, `sig` and `signature`, hash tokens, URL passwords, and keep repeated query parameters
+- Common API-key request headers such as `api-key` and `x-goog-api-key` are hidden
+
 ## [2.1.1] - 2026-11-26
 
 ### Added

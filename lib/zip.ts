@@ -8,8 +8,9 @@ import { maybeMaskKey } from './describe-target';
 import { scrubExtensionNoise } from './filter-extension';
 import { buildHar } from './har';
 import {
+  maybeRedactBody,
+  maybeRedactConsoleArg,
   maybeRedactHeaders,
-  maybeRedactJsonString,
   maybeRedactText,
   maybeRedactUrl,
 } from './maybe-redact';
@@ -17,6 +18,16 @@ import type { CustomRedactionRule } from './redact';
 import { buildReport } from './report';
 import type { CapturedEvent, Settings } from './types';
 import { yieldToMain } from './yield';
+
+function headerContentType(
+  headers: Record<string, string> | undefined,
+): string | undefined {
+  if (!headers) return undefined;
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === 'content-type' && value) return value;
+  }
+  return undefined;
+}
 
 async function sha256Hex(data: ArrayBuffer): Promise<string> {
   const hash = await crypto.subtle.digest('SHA-256', data);
@@ -70,11 +81,11 @@ export async function buildZipBlob(
           t: e.t,
           level: e.level,
           source: e.source
-            ? maybeRedactText(obfuscate, e.source, custom)
+            ? maybeRedactConsoleArg(obfuscate, e.source, custom)
             : undefined,
-          args: e.args.map((a) => maybeRedactText(obfuscate, a, custom)),
+          args: e.args.map((a) => maybeRedactConsoleArg(obfuscate, a, custom)),
           stack: e.stack
-            ? maybeRedactText(obfuscate, e.stack, custom)
+            ? maybeRedactConsoleArg(obfuscate, e.stack, custom)
             : undefined,
         },
       ];
@@ -85,11 +96,11 @@ export async function buildZipBlob(
           t: e.t,
           level: 'error',
           source: e.source
-            ? maybeRedactText(obfuscate, e.source, custom)
+            ? maybeRedactConsoleArg(obfuscate, e.source, custom)
             : undefined,
-          args: [maybeRedactText(obfuscate, e.message, custom)],
+          args: [maybeRedactConsoleArg(obfuscate, e.message, custom)],
           stack: e.stack
-            ? maybeRedactText(obfuscate, e.stack, custom)
+            ? maybeRedactConsoleArg(obfuscate, e.stack, custom)
             : undefined,
         },
       ];
@@ -190,23 +201,23 @@ function mapEvent(
         t: e.t,
         level: e.level,
         source: e.source
-          ? maybeRedactText(obfuscate, e.source, custom)
+          ? maybeRedactConsoleArg(obfuscate, e.source, custom)
           : undefined,
-        args: e.args.map((a) => maybeRedactText(obfuscate, a, custom)),
+        args: e.args.map((a) => maybeRedactConsoleArg(obfuscate, a, custom)),
         stack: e.stack
-          ? maybeRedactText(obfuscate, e.stack, custom)
+          ? maybeRedactConsoleArg(obfuscate, e.stack, custom)
           : undefined,
       };
     case 'error':
       return {
         kind: e.kind,
         t: e.t,
-        message: maybeRedactText(obfuscate, e.message, custom),
+        message: maybeRedactConsoleArg(obfuscate, e.message, custom),
         stack: e.stack
-          ? maybeRedactText(obfuscate, e.stack, custom)
+          ? maybeRedactConsoleArg(obfuscate, e.stack, custom)
           : undefined,
         source: e.source
-          ? maybeRedactText(obfuscate, e.source, custom)
+          ? maybeRedactConsoleArg(obfuscate, e.source, custom)
           : undefined,
       };
     case 'network':
@@ -227,13 +238,23 @@ function mapEvent(
         requestBody: e.requestBody
           ? e.requestEncoding === 'base64'
             ? e.requestBody
-            : maybeRedactJsonString(obfuscate, e.requestBody, custom)
+            : maybeRedactBody(
+                obfuscate,
+                e.requestBody,
+                headerContentType(e.requestHeaders),
+                custom,
+              )
           : undefined,
         requestEncoding: e.requestEncoding,
         responseBody: e.responseBody
           ? e.responseEncoding === 'base64'
             ? e.responseBody
-            : maybeRedactJsonString(obfuscate, e.responseBody, custom)
+            : maybeRedactBody(
+                obfuscate,
+                e.responseBody,
+                headerContentType(e.responseHeaders),
+                custom,
+              )
           : undefined,
         responseEncoding: e.responseEncoding,
         size: e.size,

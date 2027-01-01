@@ -268,16 +268,31 @@ export function displayKey(key: string): string {
   return key;
 }
 
-const TEXTISH_INPUT = new Set([
-  'text',
-  'email',
-  'tel',
-  'search',
-  'url',
-  'number',
-  'password',
-  '',
+const NON_TEXT_INPUT = new Set([
+  'checkbox',
+  'radio',
+  'button',
+  'submit',
+  'reset',
+  'range',
+  'color',
+  'file',
+  'image',
+  'hidden',
 ]);
+
+/** Field type stored with a keydown: input/textarea `type`, or contenteditable. */
+export function keydownFieldType(
+  target: EventTarget | null,
+): string | undefined {
+  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+    return target.type;
+  }
+  if (target instanceof HTMLElement && target.isContentEditable) {
+    return 'contenteditable';
+  }
+  return undefined;
+}
 
 /** When obfuscation is on, hide printable keys typed into fields. */
 export function maybeMaskKey(
@@ -289,6 +304,7 @@ export function maybeMaskKey(
   if (key.length !== 1) return key;
   if (inputType === 'password') return '*';
   if (!obfuscate) return key;
-  if (inputType !== undefined && TEXTISH_INPUT.has(inputType)) return '*';
-  return key;
+  if (inputType === undefined) return key;
+  if (NON_TEXT_INPUT.has(inputType)) return key;
+  return '*';
 }

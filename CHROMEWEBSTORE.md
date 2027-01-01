@@ -1,7 +1,7 @@
 # Chrome Web Store / Edge Add-ons — QuietReplay
 
-> Last Updated: 2026-11-26  
-> Version to submit: **2.1.1**  
+> Last Updated: 2027-01-01  
+> Version to submit: **2.1.2**  
 > ZIP: `pnpm run zip` → archivo en `.output/`
 
 Use this file as the single source of truth when filling Partner Center and the Chrome Developer Dashboard. Copy fields as written unless noted.
@@ -335,6 +335,7 @@ Docs: https://learn.microsoft.com/en-us/microsoft-edge/extensions/update/api/usi
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
+| 2.1.2 | 2027-01-01 | Hide more private details when that option is on: text-area keys, form bodies, console secrets, URL tokens, API-key headers | Draft |
 | 2.1.1 | 2026-11-26 | Initial store submission package | Draft |
 
 ---

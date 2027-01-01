@@ -4,6 +4,8 @@
  */
 
 import {
+  redactBody,
+  redactConsoleArg,
   redactHeaders,
   redactJsonString,
   redactText,
@@ -53,4 +55,21 @@ export function maybeRedactJsonString(
   custom: CustomRedactionRule[] = [],
 ): string {
   return enabled ? redactJsonString(raw, custom) : raw;
+}
+
+export function maybeRedactBody(
+  enabled: boolean,
+  raw: string,
+  contentType: string | undefined,
+  custom: CustomRedactionRule[] = [],
+): string {
+  return enabled ? redactBody(raw, contentType, custom) : raw;
+}
+
+export function maybeRedactConsoleArg(
+  enabled: boolean,
+  input: string,
+  custom: CustomRedactionRule[] = [],
+): string {
+  return enabled ? redactConsoleArg(input, custom) : input;
 }

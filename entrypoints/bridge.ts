@@ -9,6 +9,7 @@
 import {
   captureKey,
   describeClickTarget,
+  keydownFieldType,
 } from '../lib/describe-target';
 import { cssPath } from '../lib/selector';
 
@@ -76,11 +77,8 @@ export default defineUnlistedScript(() => {
     'keydown',
     (ev) => {
       const t = ev.target as Element | null;
-      const input =
-        t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement
-          ? t
-          : null;
-      const key = captureKey(ev.key, input?.type);
+      const fieldType = keydownFieldType(t);
+      const key = captureKey(ev.key, fieldType);
       if (!key) return;
       void chrome.runtime.sendMessage({
         type: 'qr:event',
@@ -90,7 +88,7 @@ export default defineUnlistedScript(() => {
           t: Date.now(),
           selector: cssPath(t),
           text: describeClickTarget(t),
-          inputType: input?.type,
+          inputType: fieldType,
           key,
         },
       });

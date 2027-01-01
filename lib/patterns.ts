@@ -24,6 +24,71 @@ export const SENSITIVE_HEADER_SUBSTRINGS = [
 export const SENSITIVE_KEY_RE =
   /pass(word)?|pwd|secret|token|api[-_]?key|auth|session|jwt|otp|pin|cvv|card/i;
 
+/**
+ * Extra query/form names matched as whole words so `postcode`, `zipcode`,
+ * `status_code` and bare `k` stay visible. `code`/`state`/`key` are OAuth and
+ * API-key parameters; they also appear as innocuous app fields.
+ */
+const SENSITIVE_KEY_WORDS = new Set([
+  'code',
+  'state',
+  'key',
+  'sig',
+  'signature',
+  'credential',
+  'assertion',
+  'ticket',
+]);
+
+const SENSITIVE_KEY_ALLOWLIST = new Set([
+  'postcode',
+  'zipcode',
+  'zip_code',
+  'postalcode',
+  'postal_code',
+  'statuscode',
+  'status_code',
+  'errorcode',
+  'error_code',
+  'countrycode',
+  'country_code',
+  'httpcode',
+  'http_code',
+  'responsecode',
+  'response_code',
+  'reasoncode',
+  'reason_code',
+  'keycode',
+  'key_code',
+]);
+
+function normalizeKeyName(key: string): string {
+  return key.trim().toLowerCase().replace(/-/g, '_');
+}
+
+function keyWords(key: string): string[] {
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .split(/[^A-Za-z0-9]+/)
+    .map((w) => w.toLowerCase())
+    .filter(Boolean);
+}
+
+/** True when a JSON, query or form field name should hide its value. */
+export function isSensitiveKey(key: string): boolean {
+  if (!key) return false;
+  if (SENSITIVE_KEY_RE.test(key)) return true;
+  const norm = normalizeKeyName(key);
+  if (
+    SENSITIVE_KEY_ALLOWLIST.has(norm) ||
+    SENSITIVE_KEY_ALLOWLIST.has(norm.replace(/_/g, ''))
+  ) {
+    return false;
+  }
+  return keyWords(key).some((w) => SENSITIVE_KEY_WORDS.has(w));
+}
+
 export const JWT_RE =
   /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g;
 

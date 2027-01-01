@@ -4,6 +4,7 @@ import {
   captureKey,
   describeClickTarget,
   displayKey,
+  keydownFieldType,
   maybeMaskKey,
 } from '../../lib/describe-target';
 
@@ -138,6 +139,34 @@ describe('captureKey / displayKey / maybeMaskKey', () => {
     expect(maybeMaskKey('x', 'password', false)).toBe('*');
     expect(displayKey('*')).toBe('*');
     expect(captureKey('')).toBeUndefined();
+  });
+
+  it('masks printable keys in textarea, contenteditable and date fields', () => {
+    expect(maybeMaskKey('a', 'textarea', true)).toBe('*');
+    expect(maybeMaskKey('a', 'contenteditable', true)).toBe('*');
+    expect(maybeMaskKey('a', 'date', true)).toBe('*');
+    expect(maybeMaskKey('a', 'datetime-local', true)).toBe('*');
+    expect(maybeMaskKey('a', 'checkbox', true)).toBe('a');
+    expect(maybeMaskKey('a', 'textarea', false)).toBe('a');
+    expect(maybeMaskKey('Enter', 'textarea', true)).toBe('Enter');
+  });
+
+  it('reads keydown field types from textarea and contenteditable', () => {
+    mount(`<textarea id="notes"></textarea>`);
+    expect(keydownFieldType(document.getElementById('notes'))).toBe('textarea');
+
+    mount(`<div id="ed" contenteditable="true"><span id="inner">x</span></div>`);
+    expect(keydownFieldType(document.getElementById('ed'))).toBe(
+      'contenteditable',
+    );
+    expect(keydownFieldType(document.getElementById('inner'))).toBe(
+      'contenteditable',
+    );
+
+    mount(`<input id="go" type="checkbox" />`);
+    expect(keydownFieldType(document.getElementById('go'))).toBe('checkbox');
+    expect(keydownFieldType(document.body)).toBeUndefined();
+    expect(keydownFieldType(null)).toBeUndefined();
   });
 
   it('labels images, shells without mat-label, and local aria/title', () => {

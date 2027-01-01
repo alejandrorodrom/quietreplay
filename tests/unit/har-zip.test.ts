@@ -315,6 +315,119 @@ describe('ZIP', () => {
     );
   });
 
+  it('masks textarea keystrokes in the zip when obfuscation is on', async () => {
+    const events: CapturedEvent[] = [
+      sample[0]!,
+      {
+        kind: 'keydown',
+        t: 3,
+        selector: 'textarea#notes',
+        inputType: 'textarea',
+        key: 's',
+      },
+    ];
+    const { blob } = await buildZipBlob(
+      events,
+      { ...DEFAULT_SETTINGS, obfuscationEnabled: true },
+      { extensionVersion: '1.0.0' },
+    );
+    const JSZip = (await import('jszip')).default;
+    const zip = await JSZip.loadAsync(blob);
+    const saved = JSON.parse(await zip.file('events.json')!.async('string')) as {
+      kind: string;
+      key?: string;
+    }[];
+    expect(saved.find((e) => e.kind === 'keydown')?.key).toBe('*');
+    const report = JSON.parse(await zip.file('report.json')!.async('string')) as {
+      steps: { type: string; text?: string }[];
+    };
+    expect(report.steps.find((s) => s.type === 'keydown')?.text).toBe('*');
+  });
+
+  it('redacts form bodies in network.har and events.json when obfuscation is on', async () => {
+    const events: CapturedEvent[] = [
+      sample[0]!,
+      {
+        kind: 'network',
+        t: 4,
+        method: 'POST',
+        url: 'https://example.com/login',
+        status: 200,
+        durationMs: 8,
+        requestHeaders: {
+          'content-type': 'application/x-www-form-urlencoded',
+        },
+        requestBody: 'username=ana&password=hunter2',
+        resourceType: 'fetch',
+      },
+    ];
+    const { blob } = await buildZipBlob(
+      events,
+      { ...DEFAULT_SETTINGS, obfuscationEnabled: true },
+      { extensionVersion: '1.0.0' },
+    );
+    const JSZip = (await import('jszip')).default;
+    const zip = await JSZip.loadAsync(blob);
+    const har = JSON.parse(await zip.file('network.har')!.async('string')) as {
+      log: { entries: { request: { postData: { text: string } } }[] };
+    };
+    expect(har.log.entries[0]!.request.postData.text).toContain(
+      'password=[REDACTED]',
+    );
+    expect(har.log.entries[0]!.request.postData.text).not.toContain('hunter2');
+    const saved = JSON.parse(await zip.file('events.json')!.async('string')) as {
+      kind: string;
+      requestBody?: string;
+    }[];
+    const net = saved.find((e) => e.kind === 'network');
+    expect(net?.requestBody).toContain('password=[REDACTED]');
+    expect(net?.requestBody).not.toContain('hunter2');
+
+    const plain = await buildZipBlob(events, DEFAULT_SETTINGS, {
+      extensionVersion: '1.0.0',
+    });
+    const plainZip = await JSZip.loadAsync(plain.blob);
+    const plainHar = JSON.parse(
+      await plainZip.file('network.har')!.async('string'),
+    ) as {
+      log: { entries: { request: { postData: { text: string } } }[] };
+    };
+    expect(plainHar.log.entries[0]!.request.postData.text).toBe(
+      'username=ana&password=hunter2',
+    );
+  });
+
+  it('redacts console secrets in console.json and events.json when obfuscation is on', async () => {
+    const events: CapturedEvent[] = [
+      sample[0]!,
+      {
+        kind: 'console',
+        t: 3,
+        level: 'error',
+        args: [
+          'GET https://api.test/me?token=abc123 401 (Unauthorized)',
+          '{"password":"hunter2"}',
+        ],
+        source: 'app.js:1',
+      },
+    ];
+    const { blob } = await buildZipBlob(
+      events,
+      { ...DEFAULT_SETTINGS, obfuscationEnabled: true },
+      { extensionVersion: '1.0.0' },
+    );
+    const JSZip = (await import('jszip')).default;
+    const zip = await JSZip.loadAsync(blob);
+    const consoleLog = JSON.parse(
+      await zip.file('console.json')!.async('string'),
+    ) as { args: string[] }[];
+    expect(JSON.stringify(consoleLog)).not.toContain('abc123');
+    expect(JSON.stringify(consoleLog)).not.toContain('hunter2');
+    const saved = JSON.parse(await zip.file('events.json')!.async('string'));
+    expect(JSON.stringify(saved)).not.toContain('abc123');
+    expect(JSON.stringify(saved)).not.toContain('hunter2');
+  });
+
   it('drops extension-owned HAR entries from the zip', async () => {
     const withExt: CapturedEvent[] = [
       ...sample,

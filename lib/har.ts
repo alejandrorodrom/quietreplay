@@ -4,8 +4,8 @@
  */
 
 import {
+  maybeRedactBody,
   maybeRedactHeaders,
-  maybeRedactJsonString,
   maybeRedactUrl,
 } from './maybe-redact';
 import type { CustomRedactionRule } from './redact';
@@ -131,12 +131,26 @@ function prepareNetworkEvent(
     requestBody: e.requestBody
       ? e.requestEncoding === 'base64'
         ? e.requestBody
-        : maybeRedactJsonString(obfuscate, e.requestBody, custom)
+        : maybeRedactBody(
+            obfuscate,
+            e.requestBody,
+            e.requestHeaders
+              ? headerValue(e.requestHeaders, 'content-type')
+              : undefined,
+            custom,
+          )
       : undefined,
     responseBody: e.responseBody
       ? e.responseEncoding === 'base64'
         ? e.responseBody
-        : maybeRedactJsonString(obfuscate, e.responseBody, custom)
+        : maybeRedactBody(
+            obfuscate,
+            e.responseBody,
+            e.responseHeaders
+              ? headerValue(e.responseHeaders, 'content-type')
+              : undefined,
+            custom,
+          )
       : undefined,
   };
 }

@@ -225,7 +225,7 @@ async function sampleZipBytes(): Promise<Uint8Array> {
     },
   ];
   const { blob } = await buildZipBlob(events, DEFAULT_SETTINGS, {
-    extensionVersion: '2.1.1',
+    extensionVersion: '2.1.2',
   });
   return new Uint8Array(await blob.arrayBuffer());
 }
