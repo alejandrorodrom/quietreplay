@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Console lines and failed requests hide secrets in URLs and in logged JSON objects
 - Saved URLs hide `code`, `state`, `key`, `sig` and `signature`, hash tokens, URL passwords, and keep repeated query parameters
 - Common API-key request headers such as `api-key` and `x-goog-api-key` are hidden
+- Development dependencies flagged by `pnpm audit` are updated: `cross-spawn`, `ws`, `css-what`, `minimatch`, and `@isaacs/nonrecursive-glob-match`
+- `htmlparser2` is overridden to 12 and `domutils` to 4.1.2, so the remaining `domutils` advisories from WXT’s HTML parser no longer apply
 
 ## [2.1.1] - 2026-11-26
 

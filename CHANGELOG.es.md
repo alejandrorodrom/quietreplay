@@ -31,6 +31,8 @@ y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 - Las líneas de consola y las peticiones fallidas ocultan secretos en URL y en objetos JSON registrados
 - Las URL guardadas ocultan `code`, `state`, `key`, `sig` y `signature`, los tokens del fragmento y la contraseña de la URL, y conservan los parámetros repetidos
 - Se ocultan cabeceras habituales de clave de API, como `api-key` y `x-goog-api-key`
+- Se actualizan las dependencias de desarrollo que marcaba `pnpm audit`: `cross-spawn`, `ws`, `css-what`, `minimatch` y `@isaacs/nonrecursive-glob-match`
+- `htmlparser2` queda fijado en 12 y `domutils` en 4.1.2, así que dejan de aplicar los avisos restantes de `domutils` del analizador HTML de WXT
 
 ## [2.1.1] - 2026-11-26
 
