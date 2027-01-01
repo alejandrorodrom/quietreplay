@@ -14,7 +14,7 @@ import {
   maybeRedactText,
   maybeRedactUrl,
 } from './maybe-redact';
-import type { ReportCoverage } from './coverage';
+import { coverageBaseMs, type ReportCoverage } from './coverage';
 import type { CustomRedactionRule } from './redact';
 import { buildReport } from './report';
 import type { CapturedEvent, Settings } from './types';
@@ -62,7 +62,7 @@ export async function buildZipBlob(
   const obfuscate = settings.obfuscationEnabled;
   const clean = scrubExtensionNoise(events, opts.extensionId);
   const zip = new JSZip();
-  const baseT = clean[0]?.t ?? Date.now();
+  const baseT = coverageBaseMs(opts.coverage, clean[0]?.t ?? Date.now());
 
   const screenshotFiles: string[] = [];
   let shotIdx = 0;
@@ -239,25 +239,23 @@ function mapEvent(
           : undefined,
         statusText: e.statusText,
         requestBody: e.requestBody
-          ? e.requestEncoding === 'base64'
-            ? e.requestBody
-            : maybeRedactBody(
-                obfuscate,
-                e.requestBody,
-                headerContentType(e.requestHeaders),
-                custom,
-              )
+          ? maybeRedactBody(
+              obfuscate,
+              e.requestBody,
+              headerContentType(e.requestHeaders),
+              custom,
+              e.requestEncoding,
+            )
           : undefined,
         requestEncoding: e.requestEncoding,
         responseBody: e.responseBody
-          ? e.responseEncoding === 'base64'
-            ? e.responseBody
-            : maybeRedactBody(
-                obfuscate,
-                e.responseBody,
-                headerContentType(e.responseHeaders),
-                custom,
-              )
+          ? maybeRedactBody(
+              obfuscate,
+              e.responseBody,
+              headerContentType(e.responseHeaders),
+              custom,
+              e.responseEncoding,
+            )
           : undefined,
         responseEncoding: e.responseEncoding,
         size: e.size,

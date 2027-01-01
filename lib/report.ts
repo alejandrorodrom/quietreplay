@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { fallbackCoverage, type ReportCoverage } from './coverage';
+import { coverageBaseMs, coverageGaps, type ReportCoverage } from './coverage';
 import { displayKey, maybeMaskKey } from './describe-target';
 import { t } from './i18n';
 import {
@@ -16,7 +16,7 @@ import type { CapturedEvent, Locale, Settings } from './types';
 import { mapInChunks } from './yield';
 
 export type ReportJson = {
-  schema: 'quietreplay/v1';
+  schema: 'quietreplay/v1' | 'quietreplay/v2';
   createdAt: string;
   extensionVersion: string;
   page: { url: string; title: string };
@@ -66,7 +66,7 @@ export type ReportJson = {
     enabled: boolean;
     customRules: number;
   };
-  coverage?: ReportCoverage;
+  coverage?: ReportCoverage | null;
 };
 
 function envFrom(events: CapturedEvent[]) {
@@ -91,15 +91,17 @@ export async function buildReport(
   const locale: Locale = settings.locale;
   const env = envFrom(events);
   const now = Date.now();
-  const from = events[0]?.t ?? now;
+  const fallbackFrom = events[0]?.t ?? now;
+  const from = coverageBaseMs(opts.coverage ?? undefined, fallbackFrom);
   const to = events[events.length - 1]?.t ?? now;
+  const baseT = coverageBaseMs(opts.coverage ?? undefined, opts.baseT);
 
   const errors = events
     .filter((e) => e.kind === 'error')
     .map((e) => {
       if (e.kind !== 'error') throw new Error('unreachable');
       return {
-        t: e.t - opts.baseT,
+        t: e.t - baseT,
         message: maybeRedactConsoleArg(obfuscate, e.message, custom),
         stack: e.stack
           ? maybeRedactConsoleArg(obfuscate, e.stack, custom)
@@ -118,7 +120,7 @@ export async function buildReport(
     .map((e) => {
       if (e.kind !== 'network') throw new Error('unreachable');
       return {
-        t: e.t - opts.baseT,
+        t: e.t - baseT,
         method: e.method,
         url: maybeRedactUrl(obfuscate, e.url, custom),
         status: e.status,
@@ -135,7 +137,7 @@ export async function buildReport(
       if (e.kind === 'keydown') {
         const key = maybeMaskKey(e.key, e.inputType, obfuscate);
         return {
-          t: e.t - opts.baseT,
+          t: e.t - baseT,
           type: e.kind,
           selector: e.selector,
           text: key ? displayKey(key) : undefined,
@@ -143,7 +145,7 @@ export async function buildReport(
       }
       if (e.kind === 'click') {
         return {
-          t: e.t - opts.baseT,
+          t: e.t - baseT,
           type: e.kind,
           selector: e.selector,
           text: e.text
@@ -153,7 +155,7 @@ export async function buildReport(
       }
       if (e.kind === 'navigation') {
         return {
-          t: e.t - opts.baseT,
+          t: e.t - baseT,
           type: 'navigation',
           url: maybeRedactUrl(obfuscate, e.url, custom),
           text: maybeRedactText(obfuscate, e.title, custom),
@@ -166,7 +168,7 @@ export async function buildReport(
   const shots = events.filter((e) => e.kind === 'screenshot').length;
 
   const report: ReportJson = {
-    schema: 'quietreplay/v1',
+    schema: 'quietreplay/v2',
     createdAt: new Date().toISOString(),
     extensionVersion: opts.extensionVersion,
     page: {
@@ -206,17 +208,16 @@ export async function buildReport(
       enabled: obfuscate,
       customRules: custom.length,
     },
-    coverage:
-      opts.coverage ??
-      fallbackCoverage(events, {
-        hidingEnabled: obfuscate,
-        videoIncluded: opts.hasVideo,
-      }),
+    coverage: opts.coverage ?? null,
   };
 
   const md = buildMarkdown(report, locale, custom, obfuscate);
   await mapInChunks(events, 200, () => null);
   return { report, markdown: md };
+}
+
+function formatGapSeconds(ms: number): string {
+  return (ms / 1000).toFixed(1);
 }
 
 function buildMarkdown(
@@ -238,25 +239,43 @@ function buildMarkdown(
         to: report.coverage.stoppedAt,
       })}`,
     );
-    lines.push(
-      `- ${t(locale, 'reportCoverageStop', {
-        reason:
-          report.coverage.stopReason === 'tab-closed'
-            ? t(locale, 'reportCoverageStopTab')
-            : t(locale, 'reportCoverageStopUser'),
-      })}`,
-    );
+    const stopReason =
+      report.coverage.stopReason === 'tab-closed'
+        ? t(locale, 'reportCoverageStopTab')
+        : report.coverage.stopReason === 'interrupted'
+          ? t(locale, 'reportCoverageStopInterrupted')
+          : t(locale, 'reportCoverageStopUser');
+    lines.push(`- ${t(locale, 'reportCoverageStop', { reason: stopReason })}`);
     lines.push(
       `- ${
         report.coverage.truncated
-          ? t(locale, 'reportCoverageTruncated')
+          ? report.coverage.dropped === 'bodies'
+            ? t(locale, 'reportCoverageBodiesDropped')
+            : t(locale, 'reportCoverageTruncated')
           : t(locale, 'reportCoverageComplete')
       }`,
     );
+    if (report.coverage.interrupted) {
+      lines.push(`- ${t(locale, 'reportCoverageInterrupted')}`);
+    }
+    if (report.coverage.videoLost) {
+      lines.push(`- ${t(locale, 'reportCoverageVideoLost')}`);
+    }
     if (report.coverage.deniedOrigins.length) {
       lines.push(
         `- ${t(locale, 'reportCoverageDenied', {
           origins: report.coverage.deniedOrigins.join(', '),
+        })}`,
+      );
+    }
+    const gaps = coverageGaps(report.coverage, report.window.from).filter(
+      (gap) => gap.kind === 'bridge',
+    );
+    for (const gap of gaps) {
+      lines.push(
+        `- ${t(locale, 'reportCoverageBridgeGap', {
+          from: formatGapSeconds(gap.t),
+          duration: formatGapSeconds(gap.durationMs),
         })}`,
       );
     }
@@ -267,6 +286,12 @@ function buildMarkdown(
           : t(locale, 'reportCoverageHidingOff')
       }`,
     );
+    if (!report.coverage.hidingEnabled) {
+      lines.push(`- ${t(locale, 'reportCoverageHidingOffWarn')}`);
+      if (report.files.har) {
+        lines.push(`- ${t(locale, 'reportCoverageHarPlain')}`);
+      }
+    }
     if (report.coverage.hidingEnabled && report.coverage.videoIncluded) {
       lines.push(`- ${t(locale, 'reportCoverageVideoPlain')}`);
     }
@@ -277,6 +302,7 @@ function buildMarkdown(
           : t(locale, 'reportCoverageNetwork')
       }`,
     );
+    lines.push(`- ${t(locale, 'reportCoveragePageWorld')}`);
     lines.push('');
   }
   lines.push(`## ${t(locale, 'reportSteps')}`);

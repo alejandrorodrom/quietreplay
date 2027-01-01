@@ -114,7 +114,11 @@ export async function peekZipKind(file: Blob): Promise<ZipKind> {
   if (zip.file('report.json')) {
     try {
       const raw = JSON.parse(await zip.file('report.json')!.async('string'));
-      if (raw && typeof raw === 'object' && raw.schema === 'quietreplay/v1') {
+      if (
+        raw &&
+        typeof raw === 'object' &&
+        (raw.schema === 'quietreplay/v1' || raw.schema === 'quietreplay/v2')
+      ) {
         return 'case';
       }
     } catch {

@@ -5,7 +5,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   coverageGaps,
-  fallbackCoverage,
   markBridgeAttached,
   markBridgeDetached,
   markCapHit,
@@ -31,6 +30,7 @@ describe('coverage', () => {
     });
     expect(coverage.truncated).toBe(true);
     expect(coverage.dropped).toBe('start');
+    expect(coverage.pageWorldUntrusted).toBe(true);
     expect(coverage.cap).toBe('events');
     expect(coverage.deniedOrigins).toEqual(['https://example.com/*']);
     expect(coverage.bridge).toHaveLength(2);
@@ -38,14 +38,18 @@ describe('coverage', () => {
     expect(coverage.network).toBe('page-fetch-xhr');
   });
 
-  it('builds a fallback for zips assembled without a live session', () => {
-    const coverage = fallbackCoverage([{ t: 10 }, { t: 20 }], {
-      hidingEnabled: false,
+  it('marks a bodies cap without claiming the start notes were dropped', () => {
+    const draft = newCoverageDraft(0, true);
+    markCapHit(draft, 'bodies');
+    const coverage = serializeCoverage(draft, {
+      stoppedAt: 10,
+      stopReason: 'user',
       videoIncluded: false,
+      hidingEnabled: false,
     });
-    expect(coverage.stopReason).toBe('user');
-    expect(coverage.truncated).toBe(false);
-    expect(coverage.videoIncluded).toBe(false);
+    expect(coverage.truncated).toBe(true);
+    expect(coverage.dropped).toBe('bodies');
+    expect(coverage.cap).toBe('bodies');
   });
 
   it('lists timeline gaps for truncation, denied origins and missing bridge', () => {
@@ -88,10 +92,8 @@ describe('coverage', () => {
     });
     expect(coverage.bridge).toHaveLength(1);
     expect(coverage.cap).toBe('events');
+    expect(coverage.dropped).toBe('start');
     expect(coverageGaps(undefined, coverage.startedAt)).toEqual([]);
-    expect(fallbackCoverage([], { hidingEnabled: true, videoIncluded: true }).hidingEnabled).toBe(
-      true,
-    );
   });
 
   it('skips a bridge hole shorter than half a second', () => {

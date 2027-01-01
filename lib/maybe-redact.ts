@@ -62,8 +62,9 @@ export function maybeRedactBody(
   raw: string,
   contentType: string | undefined,
   custom: CustomRedactionRule[] = [],
+  encoding?: 'base64',
 ): string {
-  return enabled ? redactBody(raw, contentType, custom) : raw;
+  return enabled ? redactBody(raw, contentType, custom, encoding) : raw;
 }
 
 export function maybeRedactConsoleArg(

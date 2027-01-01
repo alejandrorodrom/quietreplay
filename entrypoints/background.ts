@@ -4,48 +4,43 @@
  */
 
 import { base64ToBlob } from '../lib/binary';
+import { CircularBuffer } from '../lib/buffer';
 import {
-  CircularBuffer,
-  MAX_NETWORK_BODY_CHARS,
-  eventBodyChars,
-  networkBodyChars,
-  networkBodyKey,
-} from '../lib/buffer';
+  forgetNetworkBody,
+  recordCapturedEvent,
+  type CaptureRecordState,
+} from '../lib/capture-record';
 import {
   markBridgeAttached,
   markBridgeDetached,
-  markCapHit,
   markDeniedOrigin,
+  markInterrupted,
+  markVideoLost,
   newCoverageDraft,
   serializeCoverage,
   type CapKind,
   type CoverageDraft,
+  type StopReason,
 } from '../lib/coverage';
-import { isExtensionNoise } from '../lib/filter-extension';
 import {
   defaultZipFilename,
   hostFromUrl,
   sanitizeZipFilename,
 } from '../lib/filename';
 import { ensureSettings, saveSettings } from '../lib/settings';
+import { resolveIncludeVideo, saveNotices } from '../lib/save-options';
+import {
+  deleteSession,
+  loadAllSessions,
+  saveSession,
+} from '../lib/session-store';
 import type { CapturedEvent, Settings, TabStatus } from '../lib/types';
 import { buildZipBlob } from '../lib/zip';
 
-type StoredBody = {
-  body: string;
-  encoding?: 'base64';
-  size?: number;
-};
-
-type TabState = {
+type TabState = CaptureRecordState & {
   status: TabStatus;
-  buffer: CircularBuffer;
-  token: string;
   eventName: string;
   lastCaptureAt: number;
-  networkBodies: Map<string, StoredBody>;
-  /** Characters retained across networkBodies values. */
-  networkBodyChars: number;
   originPattern?: string;
   coverage: CoverageDraft;
   capNotice: CapKind | null;
@@ -60,6 +55,8 @@ type PersistedArm = {
 };
 
 const ARMED_KEY = 'quietreplay.armed';
+const NOTICE_KEY = 'quietreplay.lastSaveNotice';
+const VIDEO_KEY = 'quietreplay.video';
 const tabs = new Map<number, TabState>();
 let settingsCache: Settings | null = null;
 const reinjecting = new Set<number>();
@@ -68,6 +65,7 @@ let videoActive = false;
 /** Tab that owns the offscreen capture. One recording at a time. */
 let videoTabId: number | null = null;
 let lastVideoError: string | null = null;
+const persistTimers = new Map<number, ReturnType<typeof setTimeout>>();
 
 const BLUR_STYLE_ID = 'quietreplay-blur-style';
 
@@ -103,6 +101,43 @@ async function persistArmed() {
   await chrome.storage.session.set({ [ARMED_KEY]: payload });
 }
 
+async function persistVideoMeta() {
+  await chrome.storage.session.set({
+    [VIDEO_KEY]: { videoActive, videoTabId, lastVideoError },
+  });
+}
+
+function schedulePersist(tabId: number) {
+  const prev = persistTimers.get(tabId);
+  if (prev) clearTimeout(prev);
+  persistTimers.set(
+    tabId,
+    setTimeout(() => {
+      persistTimers.delete(tabId);
+      void persistSession(tabId);
+    }, 400),
+  );
+}
+
+async function persistSession(tabId: number) {
+  const st = tabs.get(tabId);
+  if (!st || st.status === 'idle') return;
+  await saveSession({
+    tabId,
+    token: st.token,
+    eventName: st.eventName,
+    originPattern: st.originPattern,
+    coverage: st.coverage,
+    capNotice: st.capNotice,
+    lastCaptureAt: st.lastCaptureAt,
+    events: st.buffer.snapshot(),
+    bodies: [...st.networkBodies.entries()],
+    networkBodyChars: st.networkBodyChars,
+    interrupted: st.coverage.interrupted,
+    videoWanted: videoTabId === tabId,
+  });
+}
+
 function originPatternForUrl(url: string): string | undefined {
   try {
     if (!/^https?:/i.test(url)) return undefined;
@@ -129,35 +164,76 @@ async function tabStillMatchesArm(
   }
 }
 
+function restoreBuffer(events: CapturedEvent[]) {
+  const buffer = new CircularBuffer();
+  for (const event of events) buffer.push(event);
+  return buffer;
+}
+
 async function restoreArmed() {
-  const data = await chrome.storage.session.get(ARMED_KEY);
+  const data = await chrome.storage.session.get([ARMED_KEY, VIDEO_KEY]);
   const payload = (data[ARMED_KEY] ?? {}) as Record<string, PersistedArm>;
+  const videoMeta = data[VIDEO_KEY] as
+    | { videoActive?: boolean; videoTabId?: number | null; lastVideoError?: string | null }
+    | undefined;
+  if (videoMeta?.videoActive && typeof videoMeta.videoTabId === 'number') {
+    try {
+      const ping = (await chrome.runtime.sendMessage({
+        type: 'qr:video-ping',
+        target: 'offscreen',
+      })) as { ok?: boolean } | undefined;
+      if (ping?.ok) {
+        videoActive = true;
+        videoTabId = videoMeta.videoTabId;
+      }
+    } catch {
+      videoActive = false;
+      videoTabId = null;
+    }
+  }
+  lastVideoError = videoMeta?.lastVideoError ?? null;
+
+  const storedSessions = await loadAllSessions();
+  const byTab = new Map(storedSessions.map((row) => [row.tabId, row]));
   let changed = false;
-  for (const [id, meta] of Object.entries(payload)) {
-    const tabId = Number(id);
+  const ids = new Set([
+    ...Object.keys(payload).map(Number),
+    ...storedSessions.map((row) => row.tabId),
+  ]);
+  for (const tabId of ids) {
     if (!Number.isFinite(tabId) || tabs.has(tabId)) continue;
-    const ok = await tabStillMatchesArm(tabId, meta.originPattern);
+    const meta = payload[String(tabId)];
+    const stored = byTab.get(tabId);
+    const originPattern = stored?.originPattern ?? meta?.originPattern;
+    const ok = await tabStillMatchesArm(tabId, originPattern);
     if (!ok) {
       changed = true;
+      await deleteSession(tabId);
       continue;
     }
     const coverage =
-      meta.coverage ?? newCoverageDraft(Date.now(), true);
+      stored?.coverage ?? meta?.coverage ?? newCoverageDraft(Date.now(), true);
+    markInterrupted(coverage);
     markBridgeDetached(coverage, Date.now());
+    if ((stored?.videoWanted || videoMeta?.videoTabId === tabId) && videoTabId !== tabId) {
+      markVideoLost(coverage);
+    }
+    const buffer = stored ? restoreBuffer(stored.events) : new CircularBuffer();
     tabs.set(tabId, {
       status: 'armed',
-      buffer: new CircularBuffer(),
-      token: meta.token,
-      eventName: meta.eventName,
-      lastCaptureAt: 0,
-      networkBodies: new Map(),
-      networkBodyChars: 0,
-      originPattern: meta.originPattern,
+      buffer,
+      token: stored?.token ?? meta?.token ?? randomToken(),
+      eventName: stored?.eventName ?? meta?.eventName ?? `qr-${randomToken().slice(0, 12)}`,
+      lastCaptureAt: stored?.lastCaptureAt ?? 0,
+      networkBodies: new Map(stored?.bodies ?? []),
+      networkBodyChars: stored?.networkBodyChars ?? 0,
+      originPattern,
       coverage,
-      capNotice: meta.capNotice ?? null,
+      capNotice: stored?.capNotice ?? meta?.capNotice ?? null,
     });
     reapplyBadge(tabId);
     void injectCapture(tabId, tabs.get(tabId)!);
+    void persistSession(tabId);
   }
   if (changed) await persistArmed();
 }
@@ -165,15 +241,19 @@ async function restoreArmed() {
 async function setBadge(tabId: number, status: TabStatus) {
   const st = tabs.get(tabId);
   const map: Record<TabStatus, { text: string; color: string }> = {
-    idle: { text: '', color: '#888' },
-    armed: { text: st?.capNotice ? '!' : 'REC', color: '#e11' },
-    saving: { text: '…', color: '#e90' },
-    ready: { text: '✓', color: '#1a7' },
+    idle: { text: '', color: '#5c5a55' },
+    armed: {
+      text: st?.capNotice || st?.coverage.interrupted ? 'REC!' : 'REC',
+      color: '#9b1c1c',
+    },
+    saving: { text: '…', color: '#9a3412' },
+    ready: { text: '✓', color: '#0f6b4c' },
   };
   const m = map[status];
   try {
     await chrome.action.setBadgeText({ tabId, text: m.text });
     await chrome.action.setBadgeBackgroundColor({ tabId, color: m.color });
+    await chrome.action.setBadgeTextColor?.({ tabId, color: '#ffffff' });
   } catch {
     /* tab may be gone */
   }
@@ -263,17 +343,21 @@ async function captureShot(tabId: number, st: TabState) {
         ? await chrome.tabs.captureVisibleTab(windowId, shotOpts)
         : await chrome.tabs.captureVisibleTab(shotOpts);
     await removeBlur(tabId);
-    notePush(
-      tabId,
-      st,
-      st.buffer.push({
-        kind: 'screenshot',
-        t: now,
-        id: `s-${now}`,
-        mime: 'image/jpeg',
-        dataUrl,
-      }),
-    );
+    const outcome = st.buffer.push({
+      kind: 'screenshot',
+      t: now,
+      id: `s-${now}`,
+      mime: 'image/jpeg',
+      dataUrl,
+    });
+    if (outcome.dropped) forgetNetworkBody(st, outcome.dropped);
+    if (outcome.result === 'trimmed') {
+      st.coverage.truncated = true;
+      st.coverage.dropped = 'start';
+      if (!st.coverage.cap) st.coverage.cap = 'events';
+      if (!st.capNotice) st.capNotice = 'events';
+    }
+    schedulePersist(tabId);
   } catch {
     try {
       await removeBlur(tabId);
@@ -313,46 +397,30 @@ async function injectCapture(tabId: number, st: TabState): Promise<boolean> {
     await chrome.scripting.executeScript({
       target: { tabId },
       world: 'ISOLATED',
-      func: (eventName, token, tabId) => {
+      func: (token, tabIdArg, captureBodies) => {
         (
           window as unknown as { __quietreplay_bridge_cfg: unknown }
-        ).__quietreplay_bridge_cfg = { eventName, token, tabId };
+        ).__quietreplay_bridge_cfg = { token, tabId: tabIdArg, captureBodies };
         (
           window as unknown as { __quietreplay_bridge?: boolean }
         ).__quietreplay_bridge = false;
       },
-      args: [st.eventName, st.token, tabId],
-    });
-    await chrome.scripting.executeScript({
-      target: { tabId },
-      world: 'ISOLATED',
-      files: ['bridge.js'],
-    });
-
-    await chrome.scripting.executeScript({
-      target: { tabId },
-      world: 'MAIN',
-      func: (eventName, token, captureBodies) => {
-        (window as unknown as { __quietreplay_cfg: unknown }).__quietreplay_cfg =
-          {
-            eventName,
-            token,
-            captureBodies,
-          };
-        (
-          window as unknown as { __quietreplay_main?: boolean }
-        ).__quietreplay_main = false;
-      },
-      args: [st.eventName, st.token, settings.captureBodies],
+      args: [st.token, tabId, settings.captureBodies],
     });
     await chrome.scripting.executeScript({
       target: { tabId },
       world: 'MAIN',
       files: ['recorder-main.js'],
     });
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      world: 'ISOLATED',
+      files: ['bridge.js'],
+    });
     markBridgeAttached(st.coverage, Date.now());
     st.coverage.captureBodies = settings.captureBodies;
     void persistArmed();
+    schedulePersist(tabId);
     return true;
   } catch {
     /* navigation race / no permission */
@@ -368,6 +436,7 @@ async function armTab(tabId: number) {
   if (existing && existing.status !== 'idle') return;
 
   const settings = await getSettings();
+  if (!settings.privacyChoiceMade) return;
   const token = randomToken();
   const eventName = `qr-${token.slice(0, 12)}`;
   const origin = await requestTabOrigin(tabId);
@@ -390,6 +459,7 @@ async function armTab(tabId: number) {
   };
   tabs.set(tabId, st);
   await persistArmed();
+  await persistSession(tabId);
   await setBadge(tabId, 'armed');
 
   // Start video before heavy script injection so the stream ID is
@@ -415,8 +485,8 @@ async function stopPageHooks(tabId: number) {
       args: [name],
     });
   try {
-    await call('MAIN', '__quietreplay_stop_main');
     await call('ISOLATED', '__quietreplay_stop_bridge');
+    await call('MAIN', '__quietreplay_stop_main');
   } catch {
     /* tab gone or page not scriptable */
   }
@@ -431,11 +501,12 @@ async function clearTabCapture(tabId: number) {
     /* ignore */
   }
   tabs.delete(tabId);
+  await deleteSession(tabId);
   await persistArmed();
   await setBadge(tabId, 'idle');
 }
 
-/** Stop without exporting (e.g. tab closed mid-capture). */
+/** Stop without exporting (e.g. user discards). */
 async function disarmTab(tabId: number) {
   if (!tabs.has(tabId)) return;
   await clearTabCapture(tabId);
@@ -520,11 +591,13 @@ async function startVideo(tabId: number, _settings: Settings) {
       lastVideoError = res?.error || 'start-failed';
       videoActive = false;
       videoTabId = null;
+      await persistVideoMeta();
       await closeOffscreen();
       return;
     }
     videoActive = true;
     videoTabId = tabId;
+    await persistVideoMeta();
   } catch (err) {
     const message =
       err instanceof Error
@@ -535,6 +608,7 @@ async function startVideo(tabId: number, _settings: Settings) {
     lastVideoError = message || 'start-failed';
     videoActive = false;
     videoTabId = null;
+    await persistVideoMeta();
     await closeOffscreen();
   }
 }
@@ -555,6 +629,7 @@ async function stopVideo(): Promise<Blob | null> {
   const wasActive = videoActive || videoTabId != null;
   videoActive = false;
   videoTabId = null;
+  await persistVideoMeta();
   if (!wasActive) {
     await closeOffscreen();
     return null;
@@ -581,23 +656,30 @@ async function stopVideo(): Promise<Blob | null> {
   return null;
 }
 
+async function rememberSaveNotice(notices: string[]) {
+  await chrome.storage.session.set({ [NOTICE_KEY]: notices });
+}
+
 /** Export ZIP and end the capture session. */
 async function saveAndStopTab(
   tabId: number,
   customFilename?: string,
-  includeVideo = true,
+  includeVideo?: boolean,
+  stopReason: StopReason = 'user',
 ) {
   const st = tabs.get(tabId);
   if (!st || st.status === 'saving') return;
   st.status = 'saving';
   await setBadge(tabId, 'saving');
   const settings = await getSettings();
+  const wantVideo = resolveIncludeVideo(includeVideo, settings);
+  const videoWasRecording = videoTabId === tabId;
   const videoPromise =
     videoTabId === tabId ? stopVideo() : Promise.resolve(null);
   await stopPageHooks(tabId);
   let exported = false;
   try {
-    await captureShot(tabId, st);
+    if (stopReason !== 'tab-closed') await captureShot(tabId, st);
     const events = st.buffer.snapshot();
     for (const e of events) {
       if (e.kind === 'network') {
@@ -611,7 +693,10 @@ async function saveAndStopTab(
       }
     }
     const recordedVideo = await videoPromise;
-    const videoBlob = includeVideo ? recordedVideo : null;
+    const videoBlob = wantVideo ? recordedVideo : null;
+    if (videoWasRecording && wantVideo && !(videoBlob && videoBlob.size > 0)) {
+      markVideoLost(st.coverage);
+    }
     try {
       await removeBlur(tabId);
     } catch {
@@ -620,7 +705,9 @@ async function saveAndStopTab(
 
     const coverage = serializeCoverage(st.coverage, {
       stoppedAt: Date.now(),
-      stopReason: 'user',
+      stopReason: st.coverage.interrupted && stopReason === 'user'
+        ? 'interrupted'
+        : stopReason,
       videoIncluded: Boolean(videoBlob && videoBlob.size > 0),
       hidingEnabled: settings.obfuscationEnabled,
     });
@@ -647,6 +734,14 @@ async function saveAndStopTab(
       saveAs: false,
     });
     exported = true;
+    await rememberSaveNotice(
+      saveNotices({
+        hidingEnabled: settings.obfuscationEnabled,
+        videoIncluded: Boolean(videoBlob && videoBlob.size > 0),
+        videoWasRecording,
+        hasHar: events.some((e) => e.kind === 'network'),
+      }),
+    );
   } finally {
     await videoPromise;
     await stopPageHooks(tabId);
@@ -657,6 +752,7 @@ async function saveAndStopTab(
       /* tab may be gone */
     }
     tabs.delete(tabId);
+    await deleteSession(tabId);
     await persistArmed();
     if (exported) {
       await setBadge(tabId, 'ready');
@@ -669,142 +765,39 @@ async function saveAndStopTab(
   }
 }
 
-function dropBodyChars(st: TabState, n: number): void {
-  st.networkBodyChars -= n;
-  if (st.networkBodyChars < 0) st.networkBodyChars = 0;
-}
-
-function forgetNetworkBody(
-  st: TabState,
-  event: {
-    kind?: string;
-    method?: string;
-    url?: string;
-    t?: number;
-    requestBody?: string;
-    responseBody?: string;
+function recordPageEvent(
+  msg: {
+    event?: Record<string, unknown> & { kind?: string; token?: string };
   },
+  sender: chrome.runtime.MessageSender,
 ): void {
-  if (event.kind !== 'network') return;
-  const key = networkBodyKey(event.method, event.url, event.t);
-  const saved = st.networkBodies.get(key);
-  if (saved) {
-    dropBodyChars(st, networkBodyChars(saved.body));
-    st.networkBodies.delete(key);
-  }
-  dropBodyChars(st, networkBodyChars(event.requestBody));
-  dropBodyChars(st, networkBodyChars(event.responseBody));
-}
-
-function noteCap(tabId: number, st: TabState, cap: CapKind): void {
-  markCapHit(st.coverage, cap);
-  if (!st.capNotice) {
-    st.capNotice = cap;
-    void persistArmed();
-    void setBadge(tabId, st.status);
-  }
-}
-
-function notePush(
-  tabId: number,
-  st: TabState,
-  outcome: { result: 'ok' | 'trimmed'; dropped?: CapturedEvent },
-): void {
-  if (outcome.dropped) forgetNetworkBody(st, outcome.dropped);
-  if (outcome.result === 'trimmed') noteCap(tabId, st, 'events');
-}
-
-function trimBodiesToCap(tabId: number, st: TabState): void {
-  if (st.networkBodyChars <= MAX_NETWORK_BODY_CHARS) return;
-  noteCap(tabId, st, 'bodies');
-
-  for (const event of st.buffer.snapshot()) {
-    if (st.networkBodyChars <= MAX_NETWORK_BODY_CHARS) break;
-    if (event.kind !== 'network') continue;
-    const key = networkBodyKey(event.method, event.url, event.t);
-    const saved = st.networkBodies.get(key);
-    if (saved) {
-      dropBodyChars(st, networkBodyChars(saved.body));
-      st.networkBodies.delete(key);
-    }
-    if (event.requestBody) {
-      dropBodyChars(st, networkBodyChars(event.requestBody));
-      delete event.requestBody;
-      delete event.requestEncoding;
-    }
-    if (event.responseBody) {
-      dropBodyChars(st, networkBodyChars(event.responseBody));
-      delete event.responseBody;
-      delete event.responseEncoding;
-    }
-  }
-
-  for (const key of [...st.networkBodies.keys()]) {
-    if (st.networkBodyChars <= MAX_NETWORK_BODY_CHARS) break;
-    const saved = st.networkBodies.get(key);
-    st.networkBodies.delete(key);
-    dropBodyChars(st, networkBodyChars(saved?.body));
-  }
-}
-
-function recordPageEvent(msg: {
-  tabId?: number;
-  event?: Record<string, unknown> & {
-    kind?: string;
-    token?: string;
-    t?: number;
-    method?: string;
-    url?: string;
-    responseBody?: unknown;
-    responseEncoding?: unknown;
-    size?: unknown;
-  };
-}): void {
-  const tabId = msg.tabId;
+  const tabId = sender.tab?.id;
   if (tabId == null) return;
   const st = tabs.get(tabId);
   if (!st || st.status !== 'armed' || !msg.event) return;
-  const ev = msg.event;
-  if (ev.token && ev.token !== st.token) return;
-  if (isExtensionNoise(ev, chrome.runtime.id)) return;
-  if (ev.kind === 'network-body') {
-    const key = networkBodyKey(ev.method, ev.url, ev.t);
-    const oldest = st.buffer.snapshot()[0];
-    if (
-      oldest &&
-      typeof ev.t === 'number' &&
-      ev.t < oldest.t
-    ) {
-      return;
-    }
-    if (typeof ev.responseBody === 'string') {
-      const prev = st.networkBodies.get(key);
-      if (prev) dropBodyChars(st, networkBodyChars(prev.body));
-      st.networkBodies.set(key, {
-        body: ev.responseBody,
-        encoding: ev.responseEncoding === 'base64' ? 'base64' : undefined,
-        size: typeof ev.size === 'number' ? ev.size : undefined,
-      });
-      st.networkBodyChars += networkBodyChars(ev.responseBody);
-      trimBodiesToCap(tabId, st);
-    }
-    return;
-  }
-  const { token: _t, ...rest } = ev;
-  const captured = rest as CapturedEvent;
-  if (captured.kind === 'network') {
-    st.networkBodyChars += eventBodyChars(captured);
-  }
-  notePush(tabId, st, st.buffer.push(captured));
-  trimBodiesToCap(tabId, st);
-  if (rest.kind === 'click' || rest.kind === 'navigation') {
-    void captureShot(tabId, st);
-  }
+  const outcome = recordCapturedEvent(st, msg.event, chrome.runtime.id);
+  if (!outcome.accepted) return;
+  if (outcome.cap) void setBadge(tabId, st.status);
+  schedulePersist(tabId);
+  void persistArmed();
+  if (outcome.screenshot) void captureShot(tabId, st);
 }
 
 async function activeTabId(): Promise<number | undefined> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   return tab?.id;
+}
+
+async function saveFromUi(
+  tabId: number,
+  filename: unknown,
+  includeVideo: unknown,
+) {
+  await saveAndStopTab(
+    tabId,
+    typeof filename === 'string' ? filename : undefined,
+    typeof includeVideo === 'boolean' ? includeVideo : undefined,
+  );
 }
 
 export default defineBackground(() => {
@@ -817,7 +810,18 @@ export default defineBackground(() => {
       if (command === 'arm' || command === 'save') {
         const st = tabs.get(tabId);
         if (st && st.status !== 'idle') await saveAndStopTab(tabId);
-        else if (command === 'arm') await armTab(tabId);
+        else if (command === 'arm') {
+          const settings = await getSettings();
+          if (!settings.privacyChoiceMade) {
+            try {
+              await chrome.action.openPopup();
+            } catch {
+              /* popup can be opened by the user */
+            }
+            return;
+          }
+          await armTab(tabId);
+        }
       }
     })();
   });
@@ -848,13 +852,10 @@ export default defineBackground(() => {
 
   chrome.tabs.onRemoved.addListener((tabId) => {
     if (!tabs.has(tabId)) return;
-    const ownsVideo = videoTabId === tabId;
-    tabs.delete(tabId);
-    void persistArmed();
-    if (ownsVideo) void stopVideo();
+    void saveAndStopTab(tabId, undefined, undefined, 'tab-closed');
   });
 
-  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     // Offscreen document owns video start/stop/close — do not claim the channel.
     if (
       typeof msg?.type === 'string' &&
@@ -865,7 +866,7 @@ export default defineBackground(() => {
     // The page bridge does not wait for a reply. Returning true here makes
     // Chrome log "A listener indicated an asynchronous response...".
     if (msg?.type === 'qr:event') {
-      recordPageEvent(msg);
+      recordPageEvent(msg, sender);
       return false;
     }
     void (async () => {
@@ -873,6 +874,7 @@ export default defineBackground(() => {
         const tabId = (msg.tabId as number) || (await activeTabId());
         const st = tabId ? tabs.get(tabId) : undefined;
         const settings = await getSettings();
+        const noticeData = await chrome.storage.session.get(NOTICE_KEY);
         sendResponse({
           status: st?.status ?? 'idle',
           settings,
@@ -881,10 +883,18 @@ export default defineBackground(() => {
           lastVideoError,
           capNotice: st?.capNotice ?? null,
           hidingEnabled: settings.obfuscationEnabled,
+          privacyChoiceMade: settings.privacyChoiceMade,
+          lastSaveNotice: noticeData[NOTICE_KEY] ?? [],
+          interrupted: Boolean(st?.coverage.interrupted),
           suggestedFilename: tabId
             ? await suggestedFilenameForTab(tabId)
             : defaultZipFilename('page'),
         });
+        return;
+      }
+      if (msg?.type === 'qr:clear-save-notice') {
+        await chrome.storage.session.remove(NOTICE_KEY);
+        sendResponse({ ok: true });
         return;
       }
       if (msg?.type === 'qr:arm' || msg?.type === 'qr:start') {
@@ -896,11 +906,7 @@ export default defineBackground(() => {
       if (msg?.type === 'qr:stop' || msg?.type === 'qr:save') {
         const tabId = (msg.tabId as number) || (await activeTabId());
         if (tabId) {
-          await saveAndStopTab(
-            tabId,
-            typeof msg.filename === 'string' ? msg.filename : undefined,
-            msg.includeVideo !== false,
-          );
+          await saveFromUi(tabId, msg.filename, msg.includeVideo);
         }
         sendResponse({ ok: true });
         return;
@@ -910,11 +916,7 @@ export default defineBackground(() => {
         if (tabId) {
           const st = tabs.get(tabId);
           if (st && st.status !== 'idle') {
-            await saveAndStopTab(
-              tabId,
-              typeof msg.filename === 'string' ? msg.filename : undefined,
-              msg.includeVideo !== false,
-            );
+            await saveFromUi(tabId, msg.filename, msg.includeVideo);
           } else {
             await armTab(tabId);
           }

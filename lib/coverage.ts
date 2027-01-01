@@ -3,10 +3,12 @@
  * SPDX-License-Identifier: MIT
  */
 
-/** Why a recording ended. Caps no longer stop capture; they trim the start. */
-export type StopReason = 'user' | 'tab-closed';
+/** Why a recording ended. Caps no longer stop capture. */
+export type StopReason = 'user' | 'tab-closed' | 'interrupted';
 
 export type CapKind = 'events' | 'bodies';
+
+export type DroppedKind = 'start' | 'bodies' | null;
 
 export type CoverageInterval = {
   from: string;
@@ -22,8 +24,8 @@ export type ReportCoverage = {
   stoppedAt: string;
   stopReason: StopReason;
   truncated: boolean;
-  /** Which end was dropped when a cap trimmed the session. */
-  dropped: 'start' | null;
+  /** Which part was dropped when a cap trimmed the session. */
+  dropped: DroppedKind;
   cap: CapKind | null;
   bridge: CoverageInterval[];
   deniedOrigins: string[];
@@ -32,16 +34,24 @@ export type ReportCoverage = {
   videoIncluded: boolean;
   videoRedacted: false;
   hidingEnabled: boolean;
+  /** True when the service worker restarted and the in-memory notes were restored. */
+  interrupted: boolean;
+  /** True when a video was recording and could not be recovered. */
+  videoLost: boolean;
+  /** Network, console and page errors come from the page and can be forged. */
+  pageWorldUntrusted: true;
 };
 
 export type CoverageDraft = {
   startedAt: number;
   truncated: boolean;
-  dropped: 'start' | null;
+  dropped: DroppedKind;
   cap: CapKind | null;
   bridge: { from: number; to: number | null }[];
   deniedOrigins: string[];
   captureBodies: boolean;
+  interrupted: boolean;
+  videoLost: boolean;
 };
 
 export function newCoverageDraft(
@@ -56,6 +66,8 @@ export function newCoverageDraft(
     bridge: [],
     deniedOrigins: [],
     captureBodies,
+    interrupted: false,
+    videoLost: false,
   };
 }
 
@@ -72,12 +84,21 @@ export function markBridgeDetached(draft: CoverageDraft, at: number): void {
 
 export function markCapHit(draft: CoverageDraft, cap: CapKind): void {
   draft.truncated = true;
-  draft.dropped = 'start';
+  if (cap === 'events') draft.dropped = 'start';
+  else if (draft.dropped !== 'start') draft.dropped = 'bodies';
   if (!draft.cap) draft.cap = cap;
 }
 
 export function markDeniedOrigin(draft: CoverageDraft, origin: string): void {
   if (!draft.deniedOrigins.includes(origin)) draft.deniedOrigins.push(origin);
+}
+
+export function markInterrupted(draft: CoverageDraft): void {
+  draft.interrupted = true;
+}
+
+export function markVideoLost(draft: CoverageDraft): void {
+  draft.videoLost = true;
 }
 
 function iso(ms: number): string {
@@ -110,34 +131,16 @@ export function serializeCoverage(
     videoIncluded: opts.videoIncluded,
     videoRedacted: false,
     hidingEnabled: opts.hidingEnabled,
-  };
-}
-
-export function fallbackCoverage(
-  events: { t: number }[],
-  opts: { hidingEnabled: boolean; videoIncluded: boolean },
-): ReportCoverage {
-  const started = events[0]?.t ?? Date.now();
-  const stopped = events[events.length - 1]?.t ?? started;
-  return {
-    startedAt: iso(started),
-    stoppedAt: iso(stopped),
-    stopReason: 'user',
-    truncated: false,
-    dropped: null,
-    cap: null,
-    bridge: [{ from: iso(started), to: iso(stopped) }],
-    deniedOrigins: [],
-    network: 'page-fetch-xhr',
-    videoIncluded: opts.videoIncluded,
-    videoRedacted: false,
-    hidingEnabled: opts.hidingEnabled,
+    interrupted: Boolean(draft.interrupted),
+    videoLost: Boolean(draft.videoLost) && !opts.videoIncluded,
+    pageWorldUntrusted: true,
   };
 }
 
 export type CoverageGap = {
   t: number;
-  kind: 'truncated' | 'bridge' | 'denied';
+  durationMs: number;
+  kind: 'truncated' | 'bridge' | 'denied' | 'interrupted' | 'video-lost';
   origin?: string;
 };
 
@@ -149,14 +152,37 @@ export function coverageGaps(
   if (!coverage) return [];
   const base = Date.parse(windowFrom) || Date.parse(coverage.startedAt) || 0;
   const gaps: CoverageGap[] = [];
-  if (coverage.truncated) {
-    gaps.push({ t: 0, kind: 'truncated' });
-  }
-  for (const origin of coverage.deniedOrigins) {
-    gaps.push({ t: 0, kind: 'denied', origin });
-  }
   const started = Date.parse(coverage.startedAt) || base;
   const stopped = Date.parse(coverage.stoppedAt) || started;
+  if (coverage.interrupted) {
+    gaps.push({
+      t: Math.max(0, started - base),
+      durationMs: Math.max(0, stopped - started),
+      kind: 'interrupted',
+    });
+  }
+  if (coverage.videoLost) {
+    gaps.push({
+      t: Math.max(0, started - base),
+      durationMs: Math.max(0, stopped - started),
+      kind: 'video-lost',
+    });
+  }
+  if (coverage.truncated) {
+    gaps.push({
+      t: 0,
+      durationMs: 0,
+      kind: 'truncated',
+    });
+  }
+  for (const origin of coverage.deniedOrigins) {
+    gaps.push({
+      t: 0,
+      durationMs: Math.max(0, stopped - started),
+      kind: 'denied',
+      origin,
+    });
+  }
   const attached = coverage.bridge
     .map((iv) => ({
       from: Date.parse(iv.from) || started,
@@ -166,12 +192,29 @@ export function coverageGaps(
   let cursor = started;
   for (const iv of attached) {
     if (iv.from - cursor > 500) {
-      gaps.push({ t: Math.max(0, cursor - base), kind: 'bridge' });
+      gaps.push({
+        t: Math.max(0, cursor - base),
+        durationMs: iv.from - cursor,
+        kind: 'bridge',
+      });
     }
     cursor = Math.max(cursor, iv.to);
   }
   if (stopped - cursor > 500) {
-    gaps.push({ t: Math.max(0, cursor - base), kind: 'bridge' });
+    gaps.push({
+      t: Math.max(0, cursor - base),
+      durationMs: stopped - cursor,
+      kind: 'bridge',
+    });
   }
   return gaps;
+}
+
+export function coverageBaseMs(
+  coverage: { startedAt: string } | undefined,
+  fallback: number,
+): number {
+  if (!coverage) return fallback;
+  const parsed = Date.parse(coverage.startedAt);
+  return Number.isFinite(parsed) ? parsed : fallback;
 }

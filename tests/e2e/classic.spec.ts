@@ -96,7 +96,7 @@ test('arm, capture error + 500, zero extension network', async () => {
   );
   const zip = await JSZip.loadAsync(blob);
   const report = JSON.parse(await zip.file('report.json')!.async('string'));
-  expect(report.schema).toBe('quietreplay/v1');
+  expect(report.schema).toBe('quietreplay/v2');
   expect(report.summary.errors).toBeGreaterThanOrEqual(1);
   expect(report.summary.failedRequests).toBeGreaterThanOrEqual(1);
 

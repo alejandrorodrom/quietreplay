@@ -13,16 +13,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `report.json` includes a machine-readable `coverage` object: when capture started and stopped, why it stopped, whether a size cap trimmed the start, bridge intervals, denied site access, and whether the video is in the file
+- `report.json` uses schema `quietreplay/v2` and includes a machine-readable `coverage` object: when capture started and stopped, why it stopped, whether a size cap dropped notes or bodies, bridge intervals, denied site access, and whether the video is in the file. Files named `quietreplay/v1` still open
 - The saved-files page shows those gaps on the step timeline
 - While recording, the popup can leave the video out of the ZIP
 - When hiding and video are both on, QuietReplay warns in the popup, in Settings, and when saving
+- The first time you record, QuietReplay asks whether to hide passwords and private details
+- After a save, QuietReplay says if the video stayed in the file, if hiding was off, and if the network list or Copy as curl may contain secrets
+- If Chrome restarts the recorder, notes are restored and the report says the session was interrupted
 
 ### Changed
 
-- Hitting 8,000 notes or the saved-page-data limit keeps recording, keeps the latest part of the session, and says so in the popup. The toolbar badge shows `!` until you save
+- Hitting 8,000 notes keeps the latest notes. Hitting the saved-page-data limit drops older request and response bodies and keeps the notes. The popup says which limit was hit
 - The saved-page-data limit counts request bodies and XHR response bodies as well as fetch response bodies
 - The saved-files badge says the private-details filter was applied when the file was saved, and that hiding does not cover the video
+- Keyboard shortcuts leave the video out of the ZIP when hiding is on
+- The page can no longer read the capture token from `window`. Clicks and keys are recorded only in the isolated bridge. Network, console, and page errors are marked as coming from the page
+- Timeline times use the moment recording started, including after a size cap
+- Closing the tab saves the recording and the report says the tab was closed
+- Video and the network list are on unless you turn them off
 
 ### Fixed
 
@@ -33,6 +41,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Common API-key request headers such as `api-key` and `x-goog-api-key` are hidden
 - Development dependencies flagged by `pnpm audit` are updated: `cross-spawn`, `ws`, `css-what`, `minimatch`, and `@isaacs/nonrecursive-glob-match`
 - `htmlparser2` is overridden to 12 and `domutils` to 4.1.2, so the remaining `domutils` advisories from WXT’s HTML parser no longer apply
+- Shortcut saves no longer put an uncovered video in the ZIP while hiding is on
+- A slow request can keep its response body after later notes arrive
+- Hiding covers base64 text bodies, multipart forms, `csrf` fields, JWTs in the URL path, `X-Signature` and `X-Otp`, and labeled Peru DNI and mobile numbers
+- `report.json` coverage can be `null` when a file was assembled without a live session. A bodies cap is reported as dropped bodies, not as a trimmed start
+- Settings no longer tells you to uncheck a box that lives only in the popup. Warning text uses a visible notice style. Timeline gaps show their time and length
 
 ## [2.1.1] - 2026-11-26
 

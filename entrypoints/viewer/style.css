@@ -264,6 +264,17 @@ select {
   text-wrap: pretty;
 }
 
+.notice {
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid light-dark(#b45309, #fbbf24);
+  border-radius: 0.35rem;
+  background: light-dark(#fff7ed, #3b2a12);
+  color: light-dark(#7c2d12, #fde68a);
+  font-size: 0.82rem;
+  text-wrap: pretty;
+}
+
 .error {
   color: var(--danger);
   font-size: 0.82rem;

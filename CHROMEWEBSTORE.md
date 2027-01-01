@@ -38,10 +38,10 @@ QuietReplay records what you do on a web page and saves a file on your computer 
 What you get
 - A readable report of clicks, keys, page changes, console messages, and page errors
 - Screenshots at key moments
-- Optional tab video
-- Optional network list (HAR) for what the page loaded
-- Optional hiding of passwords and common private details in the saved files (beta); the video stays as you saw the screen. You can leave the video out of the ZIP
-- A note in the saved report of when QuietReplay was watching, and a warning if a size cap dropped the start of the session
+- Tab video, on unless you turn it off
+- Network list (HAR) of what the page loaded, on unless you turn it off
+- Hiding of passwords and common private details in the saved files (beta), asked the first time you record; the video stays as you saw the screen. You can leave the video out of the ZIP. If hiding is off, the HAR and Copy as curl may contain secrets
+- A note in the saved report of when QuietReplay was watching, and a warning if a size cap dropped notes or older request bodies
 
 How to use it
 1. Open a normal http or https page
@@ -73,10 +73,10 @@ QuietReplay graba lo que haces en una página web y guarda un archivo en tu equi
 Qué incluye
 - Un informe legible con clics, teclas, cambios de página, mensajes de la consola y errores
 - Capturas en momentos clave
-- Video opcional de la pestaña
-- Lista opcional de red (HAR) de lo que cargó la página
-- Opción beta para ocultar contraseñas y datos privados habituales en los archivos guardados; el video queda como viste la pantalla. Puedes dejar el video fuera del ZIP
-- En el informe guardado, una nota de cuándo QuietReplay estaba observando, y un aviso si un límite de tamaño quitó el inicio de la sesión
+- Video de la pestaña, activado salvo que lo apagues
+- Lista de red (HAR) de lo que cargó la página, activada salvo que la apagues
+- Ocultar contraseñas y datos privados habituales en los archivos guardados (beta), preguntado la primera vez que grabas; el video queda como viste la pantalla. Puedes dejar el video fuera del ZIP. Si ocultar está apagado, el HAR y Copiar como curl pueden contener secretos
+- En el informe guardado, una nota de cuándo QuietReplay estaba observando, y un aviso si un límite de tamaño quitó notas o cuerpos antiguos de petición
 
 Cómo usarla
 1. Abre una página normal http o https
@@ -137,7 +137,7 @@ Paste each justification into Chrome Privacy tab / Edge Privacy → Permission j
 | `scripting` | permissions | Inject the page helper that records clicks, keys, navigation, console messages, and screenshots while a recording is active. |
 | `storage` | permissions | Save user settings (language, video on/off, redaction options, download folder name) locally in this browser with `chrome.storage.local`. Settings are not synced to a cloud account. |
 | `downloads` | permissions | Write the recording ZIP into the user’s Downloads folder when they press Stop and save, and when they export from the viewer. |
-| `tabCapture` | permissions | Capture the active tab’s media stream so QuietReplay can record an optional video of the page the user chose to record. |
+| `tabCapture` | permissions | Capture the active tab’s media stream so QuietReplay can record a video of the page the user chose to record. Video is on unless the user turns it off. |
 | `offscreen` | permissions | Run the MediaRecorder in an offscreen document so tab video can be encoded reliably while the service worker stays lightweight. |
 | `http://*/*` and `https://*/*` | optional_host_permissions | Requested only when the user starts recording, for that site’s origin, so recording can continue after a reload. Not granted for all sites up front; the user is prompted per site. |
 
@@ -155,7 +155,7 @@ QuietReplay may process page activity **locally** only while recording, and writ
 
 | Data Type | Collected? | Transmitted Off-Device? | Purpose | Shared with Third Parties? |
 |-----------|-----------|------------------------|---------|---------------------------|
-| Personally identifiable info | No | No | — | No |
+| Personally identifiable info | Local only while recording | No | The saved ZIP can contain names, emails, and other personal text from the page. Nothing is sent off the device | No |
 | Health info | No | No | — | No |
 | Financial info | No | No | — | No |
 | Authentication info | No | No | — | No |
@@ -337,7 +337,7 @@ Docs: https://learn.microsoft.com/en-us/microsoft-edge/extensions/update/api/usi
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
-| 2.1.2 | 2027-01-01 | Hide more private details when that option is on; coverage in the saved report; keep the latest notes when a size cap is hit; warn when hiding and video are both on; option to leave the video out of the ZIP | Draft |
+| 2.1.2 | 2027-01-01 | Ask about hiding on first record; keep shortcut saves from including an uncovered video; restore notes if Chrome restarts the recorder; warn when the HAR may contain secrets | Draft |
 | 2.1.1 | 2026-11-26 | Initial store submission package | Draft |
 
 ---

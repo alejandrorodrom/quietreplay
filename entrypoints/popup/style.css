@@ -106,22 +106,60 @@ form {
   margin: 0;
 }
 
-.video-status,
-.cap-warning,
-.hiding-video-warning {
+.video-status {
   margin: 0;
   color: var(--muted);
   text-wrap: pretty;
 }
 
-.cap-warning,
-.hiding-video-warning {
-  color: var(--fg);
+.notice {
+  margin: 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid light-dark(#b45309, #fbbf24);
+  border-radius: 0.35rem;
+  background: light-dark(#fff7ed, #3b2a12);
+  color: light-dark(#7c2d12, #fde68a);
+  text-wrap: pretty;
 }
 
-.cap-warning:empty,
-.hiding-video-warning:empty {
+.notice:empty {
   display: none;
+}
+
+dialog {
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  padding: 1rem 1.1rem;
+  background: var(--bg);
+  color: var(--fg);
+  max-inline-size: 22rem;
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(0 0 0 / 0.45);
+}
+
+.privacy-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+}
+
+#privacy-hide {
+  background: var(--accent);
+  color: light-dark(#fff, #0b0c0f);
+}
+
+#privacy-keep {
+  background: transparent;
+  color: inherit;
 }
 
 .video-status[data-state="on"] {

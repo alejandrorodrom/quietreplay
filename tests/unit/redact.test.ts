@@ -161,7 +161,7 @@ describe('console args', () => {
     expect(out).not.toContain('hunter2');
     expect(out).not.toContain('abc123');
     expect(out).toContain('[REDACTED]');
-    expect(out).toContain('12345678');
+    expect(out).not.toContain('12345678');
   });
 
   it('leaves a console message without secrets unchanged', () => {

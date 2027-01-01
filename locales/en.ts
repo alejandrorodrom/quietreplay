@@ -21,9 +21,30 @@ export const en = {
   capEvents:
     'The recording reached 8,000 notes. QuietReplay is still recording and is keeping the latest part of the session.',
   capBodies:
-    'The recording reached the limit for saved page data. QuietReplay is still recording and is keeping the latest part of the session.',
+    'The recording reached the limit for saved page data. QuietReplay is still recording. Older request and response bodies were dropped. The notes themselves were kept.',
   hidingVideoWarn:
-    'Hiding is on, but the video is the screen as you saw it. Uncheck Include the video if you will share this file.',
+    'Hiding is on, but the video is the screen as you saw it. Leave Include the video unchecked if you will share this file.',
+  hidingVideoWarnSettings:
+    'Hiding is on, but the video is the screen as you saw it. When you stop, use Include the video in the QuietReplay popup if you want the video in the file.',
+  hidingOffWarn:
+    'Hiding is off. Passwords, emails, and other private text can stay readable in the saved file.',
+  harPlainWarn:
+    'The network list and Copy as curl can include Authorization, cookies, and API keys in clear text.',
+  saveNoticeVideoPlain:
+    'The file includes a video. Hiding did not cover the video.',
+  saveNoticeVideoOmitted:
+    'The video was left out of the file because hiding is on.',
+  saveNoticeHarPlain:
+    'The file includes a network list. Authorization, cookies, and API keys may be readable. Copy as curl uses the same text.',
+  saveNoticeHidingOff:
+    'Hiding was off, so private details may be readable in the saved file.',
+  privacyAskTitle: 'Hide passwords and private details?',
+  privacyAskBody:
+    'QuietReplay can cover passwords, emails, and other private text in the saved files. The video is still the screen as you saw it. You can change this later in Settings.',
+  privacyAskHide: 'Hide them',
+  privacyAskKeep: 'Leave them visible',
+  interruptedWarn:
+    'Chrome restarted QuietReplay while this tab was recording. Notes were restored. The report says what may be missing.',
   includeVideo: 'Include the video',
   includeVideoHint:
     'The video is never covered by hiding. Leave this off if the file will be shared.',
@@ -47,7 +68,7 @@ export const en = {
   videoEnabledHint: 'A video of the page, so you can watch it later.',
   obfuscationEnabled: 'Hide passwords and private details (beta)',
   obfuscationHint:
-    'Beta. Off until you turn it on. When on, QuietReplay covers passwords and private text in every file it writes (including the network list), and blurs fields in screenshots. The video is still the screen as you saw it.',
+    'Beta. Off until you choose. When on, QuietReplay covers passwords and private text in every file it writes (including the network list), and blurs fields in screenshots. The video is still the screen as you saw it.',
   screenshotsBetaHint:
     'Screenshots (beta): Chrome captures the window that is in front. Keep the tab you are recording visible, or a screenshot may show another page.',
   downloadSubfolder: 'Folder in Downloads',
@@ -72,15 +93,30 @@ export const en = {
   reportCoverageStop: 'Stopped because: {reason}.',
   reportCoverageStopUser: 'you pressed Stop and save',
   reportCoverageStopTab: 'the tab was closed',
+  reportCoverageStopInterrupted: 'Chrome restarted QuietReplay during the recording',
   reportCoverageNetwork:
     'Network notes are only the fetch and XHR calls the page made. They are not a full browser list.',
   reportCoverageNetworkOff: 'Page request bodies were not saved.',
   reportCoverageComplete: 'The note stream was not trimmed.',
   reportCoverageTruncated:
     'A size cap trimmed the start of the session. The end was kept.',
+  reportCoverageBodiesDropped:
+    'A size cap dropped older request and response bodies. The notes themselves were kept.',
+  reportCoverageInterrupted:
+    'Chrome restarted QuietReplay during this recording. Notes from before the restart were restored when possible.',
+  reportCoverageVideoLost:
+    'The video could not be recovered after QuietReplay restarted.',
+  reportCoverageBridgeGap:
+    'QuietReplay was not watching the page notes from +{from}s for {duration}s.',
+  reportCoverageHidingOffWarn:
+    'Hiding was off. Passwords, emails, and other private text may be readable.',
+  reportCoverageHarPlain:
+    'The network list and Copy as curl may include Authorization, cookies, and API keys in clear text.',
+  reportCoveragePageWorld:
+    'Network notes, console messages, and page errors come from the page. A hostile page can forge them.',
   reportCoverageDenied: 'Site access was denied for: {origins}.',
   reportCoverageHidingOn:
-    'The private-details filter (heuristic) was applied when this was saved.',
+    'The private-details filter was applied when this was saved.',
   reportCoverageHidingOff: 'The private-details filter was off.',
   reportCoverageVideoPlain:
     'The video is included and was not covered by the private-details filter.',
@@ -138,14 +174,26 @@ export const en = {
   viewerNoVideo: 'No video in this recording.',
   viewerNoConsole: 'No messages for this filter.',
   viewerRedactionOn:
-    'The private-details filter (heuristic) was applied when this was saved',
+    'The private-details filter was applied when this was saved',
   viewerCoverageTruncated:
     'The start of this session was dropped after a size cap. The end was kept.',
+  viewerCoverageBodiesDropped:
+    'Older request and response bodies were dropped after a size cap. The notes were kept.',
   viewerCoverageBridge:
-    'QuietReplay was not watching the page notes at this moment.',
-  viewerCoverageDenied: 'Site access was denied for {origin}.',
+    'QuietReplay was not watching the page notes for {duration}s.',
+  viewerCoverageDenied:
+    'Site access was denied for {origin} ({duration}s).',
   viewerCoverageVideoPlain:
     'This file includes a video. Hiding does not cover the video.',
+  viewerCoverageInterrupted:
+    'Chrome restarted QuietReplay during this recording.',
+  viewerCoverageVideoLost:
+    'The video could not be recovered after QuietReplay restarted.',
+  viewerCoverageHarPlain:
+    'The network list and Copy as curl may include Authorization, cookies, and API keys.',
+  viewerCoverageLegend: 'Gaps on this timeline',
+  viewerCopyCurlWarn:
+    'Copy as curl uses the request as saved. If hiding was off, secrets may be in that text.',
   viewerWindowMeta: '{from} → {to} ({seconds}s) · QuietReplay {version}',
   viewerSummaryErrors: 'Errors',
   viewerSummaryFailed: 'Did not load',

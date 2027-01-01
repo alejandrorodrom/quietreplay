@@ -177,15 +177,26 @@ localeEl.addEventListener('change', () => {
 
 function updateHidingVideoWarning(locale: Locale) {
   const warn = document.getElementById('hiding-video-warning')!;
+  const off = document.getElementById('hiding-off-warning')!;
   const both = videoEl.checked && obfuscationEl.checked;
-  const next = both ? t(locale, 'hidingVideoWarn') : '';
+  const next = both ? t(locale, 'hidingVideoWarnSettings') : '';
   if (warn.textContent !== next) warn.textContent = next;
+  const offBits: string[] = [];
+  if (!obfuscationEl.checked) {
+    offBits.push(t(locale, 'hidingOffWarn'));
+    if (bodiesEl.checked) offBits.push(t(locale, 'harPlainWarn'));
+  }
+  const offText = offBits.join(' ');
+  if (off.textContent !== offText) off.textContent = offText;
 }
 
 videoEl.addEventListener('change', () => {
   updateHidingVideoWarning(localeEl.value as Locale);
 });
 obfuscationEl.addEventListener('change', () => {
+  updateHidingVideoWarning(localeEl.value as Locale);
+});
+bodiesEl.addEventListener('change', () => {
   updateHidingVideoWarning(localeEl.value as Locale);
 });
 

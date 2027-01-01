@@ -27,6 +27,7 @@ export function applyStoredSettings(raw: Partial<Settings> | undefined): Setting
     settingsVersion: SETTINGS_VERSION,
     customRedactionRules: stored.customRedactionRules ?? [],
     customBlurSelectors: stored.customBlurSelectors ?? [],
+    privacyChoiceMade: stored.privacyChoiceMade ?? false,
   };
 }
 

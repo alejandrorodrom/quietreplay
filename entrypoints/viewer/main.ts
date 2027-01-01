@@ -466,10 +466,23 @@ function renderDetail() {
   if (coverageNote) {
     const bits: string[] = [];
     if (report.coverage?.truncated) {
-      bits.push(t(locale, 'viewerCoverageTruncated'));
+      bits.push(
+        report.coverage.dropped === 'bodies'
+          ? t(locale, 'viewerCoverageBodiesDropped')
+          : t(locale, 'viewerCoverageTruncated'),
+      );
+    }
+    if (report.coverage?.interrupted) {
+      bits.push(t(locale, 'viewerCoverageInterrupted'));
+    }
+    if (report.coverage?.videoLost) {
+      bits.push(t(locale, 'viewerCoverageVideoLost'));
     }
     if (report.redaction.enabled && report.files.video) {
       bits.push(t(locale, 'viewerCoverageVideoPlain'));
+    }
+    if (!report.redaction.enabled && report.files.har) {
+      bits.push(t(locale, 'viewerCoverageHarPlain'));
     }
     coverageNote.hidden = bits.length === 0;
     coverageNote.textContent = bits.join(' ');
@@ -512,7 +525,18 @@ function renderDetail() {
   const stepsList = document.getElementById('steps-list')!;
   const stepsEmpty = document.getElementById('steps-empty')!;
   stepsList.replaceChildren();
-  const gaps = coverageGaps(report.coverage, report.window.from);
+  const gaps = coverageGaps(report.coverage ?? undefined, report.window.from);
+  const legend = document.getElementById('coverage-legend');
+  if (legend) {
+    legend.hidden = gaps.length === 0;
+    legend.textContent = gaps.length ? t(locale, 'viewerCoverageLegend') : '';
+  }
+  const curlWarn = document.getElementById('curl-warning');
+  if (curlWarn) {
+    const showCurl = Boolean(report.files.har) && !report.redaction.enabled;
+    curlWarn.hidden = !showCurl;
+    curlWarn.textContent = showCurl ? t(locale, 'viewerCopyCurlWarn') : '';
+  }
   if (report.steps.length === 0 && gaps.length === 0) {
     stepsEmpty.hidden = false;
     stepsEmpty.textContent = t(locale, 'reportNoSteps');
@@ -527,10 +551,21 @@ function renderDetail() {
         kind: 'gap' as const,
         text:
           gap.kind === 'truncated'
-            ? t(locale, 'viewerCoverageTruncated')
+            ? report.coverage?.dropped === 'bodies'
+              ? t(locale, 'viewerCoverageBodiesDropped')
+              : t(locale, 'viewerCoverageTruncated')
             : gap.kind === 'denied'
-              ? t(locale, 'viewerCoverageDenied', { origin: gap.origin ?? '' })
-              : t(locale, 'viewerCoverageBridge'),
+              ? t(locale, 'viewerCoverageDenied', {
+                  origin: gap.origin ?? '',
+                  duration: (gap.durationMs / 1000).toFixed(1),
+                })
+              : gap.kind === 'interrupted'
+                ? `${t(locale, 'viewerCoverageInterrupted')} (${(gap.durationMs / 1000).toFixed(1)}s)`
+                : gap.kind === 'video-lost'
+                  ? `${t(locale, 'viewerCoverageVideoLost')} (${(gap.durationMs / 1000).toFixed(1)}s)`
+                  : t(locale, 'viewerCoverageBridge', {
+                      duration: (gap.durationMs / 1000).toFixed(1),
+                    }),
       })),
       ...report.steps.map((step) => ({
         t: step.t,

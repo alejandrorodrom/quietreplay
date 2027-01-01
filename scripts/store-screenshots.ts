@@ -77,6 +77,7 @@ function mockStatusInit(mode: PopupMode): string {
         captureBodies: true,
         videoEnabled: true,
         obfuscationEnabled: false,
+        privacyChoiceMade: true,
         downloadSubfolder: 'quietreplay',
         customRedactionRules: [],
         customBlurSelectors: [],
@@ -84,6 +85,10 @@ function mockStatusInit(mode: PopupMode): string {
       videoActive: ${mode === 'armed' ? 'true' : 'false'},
       videoEnabled: true,
       lastVideoError: null,
+      hidingEnabled: false,
+      privacyChoiceMade: true,
+      lastSaveNotice: [],
+      interrupted: false,
       suggestedFilename: 'quietreplay-20261126-153045-demo-shop.zip',
     };
     const send = chrome.runtime.sendMessage.bind(chrome.runtime);

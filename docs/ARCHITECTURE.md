@@ -3,7 +3,7 @@
 [Español](./ARCHITECTURE.es.md)
 
 QuietReplay is a Manifest V3 Chromium extension that records user activity on
-a normal web page and writes a local ZIP (HAR + optional video + metadata).
+a normal web page and writes a local ZIP (HAR and video are on by default).
 Nothing is uploaded to QuietReplay servers.
 
 ## High-level components
@@ -31,16 +31,16 @@ Nothing is uploaded to QuietReplay servers.
 | **Bridge** (`entrypoints/bridge.ts`) | Page-side capture hooks; talks to background |
 | **Popup / Options** | User controls, settings, language |
 | **Viewer** | Local UI to open a saved package |
-| **Offscreen document** | Optional tab video capture via `tabCapture` |
+| **Offscreen document** | Tab video capture via `tabCapture` (on unless turned off) |
 | **`lib/*`** | Pure helpers: HAR, ZIP, redact, settings, selectors, buffers |
 
 ## Data flow
 
 1. User presses **Record** → background arms the active tab and injects/enables bridge.
 2. Bridge observes page interactions; background buffers structured events.
-3. Optional video runs in an offscreen document.
+3. Tab video, on unless turned off, runs in an offscreen document.
 4. **Stop and save** → build HAR/report ZIP in memory → `downloads` API writes to disk.
-5. Closing the tab discards an in-progress recording; reload does not stop it.
+5. Closing the tab saves an in-progress recording; reload does not stop it. If the service worker restarts, notes are restored from IndexedDB.
 
 ## Trust boundaries
 

@@ -417,6 +417,9 @@ describe('zip/har/report extras for gold coverage', () => {
           videoIncluded: false,
           videoRedacted: false,
           hidingEnabled: false,
+          interrupted: false,
+          videoLost: false,
+          pageWorldUntrusted: true,
         },
       },
     );

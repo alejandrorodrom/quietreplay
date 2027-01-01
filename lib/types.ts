@@ -88,12 +88,14 @@ export type Settings = {
   videoEnabled: boolean;
   /** When true, hide secrets and blur what the user types. Off by default. */
   obfuscationEnabled: boolean;
+  /** False until the first-run privacy question is answered. */
+  privacyChoiceMade: boolean;
   downloadSubfolder: string;
   customRedactionRules: { pattern: string; flags?: string }[];
   customBlurSelectors: string[];
 };
 
-export const SETTINGS_VERSION = 4;
+export const SETTINGS_VERSION = 5;
 
 export const DEFAULT_SETTINGS: Settings = {
   settingsVersion: SETTINGS_VERSION,
@@ -101,6 +103,7 @@ export const DEFAULT_SETTINGS: Settings = {
   captureBodies: true,
   videoEnabled: true,
   obfuscationEnabled: false,
+  privacyChoiceMade: false,
   downloadSubfolder: 'quietreplay',
   customRedactionRules: [],
   customBlurSelectors: [],

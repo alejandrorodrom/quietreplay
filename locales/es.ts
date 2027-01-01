@@ -23,9 +23,30 @@ export const es: Record<MessageKey, string> = {
   capEvents:
     'La grabación llegó a 8.000 notas. QuietReplay sigue grabando y conserva el final de la sesión.',
   capBodies:
-    'La grabación llegó al límite de datos de la página. QuietReplay sigue grabando y conserva el final de la sesión.',
+    'La grabación llegó al límite de datos de la página. QuietReplay sigue grabando. Se quitaron cuerpos antiguos de petición y respuesta. Las notas se conservaron.',
   hidingVideoWarn:
-    'Ocultar está activado, pero el video es la pantalla tal como la viste. Desmarca Incluir el video si vas a compartir este archivo.',
+    'Ocultar está activado, pero el video es la pantalla tal como la viste. Deja Incluir el video sin marcar si vas a compartir este archivo.',
+  hidingVideoWarnSettings:
+    'Ocultar está activado, pero el video es la pantalla tal como la viste. Al detener, usa Incluir el video en la ventana de QuietReplay si quieres el video en el archivo.',
+  hidingOffWarn:
+    'Ocultar está apagado. Contraseñas, correos y otros datos privados pueden quedar legibles en el archivo.',
+  harPlainWarn:
+    'La lista de red y Copiar como curl pueden incluir Authorization, cookies y claves de API en claro.',
+  saveNoticeVideoPlain:
+    'El archivo incluye un video. Ocultar no tapó el video.',
+  saveNoticeVideoOmitted:
+    'El video se dejó fuera del archivo porque ocultar está activado.',
+  saveNoticeHarPlain:
+    'El archivo incluye una lista de red. Authorization, cookies y claves de API pueden estar legibles. Copiar como curl usa el mismo texto.',
+  saveNoticeHidingOff:
+    'Ocultar estaba apagado, así que puede haber datos privados legibles en el archivo.',
+  privacyAskTitle: '¿Ocultar contraseñas y datos privados?',
+  privacyAskBody:
+    'QuietReplay puede tapar contraseñas, correos y otros datos privados en los archivos guardados. El video sigue siendo la pantalla tal como la viste. Puedes cambiarlo después en Ajustes.',
+  privacyAskHide: 'Ocultarlos',
+  privacyAskKeep: 'Dejarlos visibles',
+  interruptedWarn:
+    'Chrome reinició QuietReplay mientras esta pestaña grababa. Las notas se recuperaron. El informe dice qué puede faltar.',
   includeVideo: 'Incluir el video',
   includeVideoHint:
     'Ocultar nunca tapa el video. Déjalo apagado si vas a compartir el archivo.',
@@ -49,7 +70,7 @@ export const es: Record<MessageKey, string> = {
   videoEnabledHint: 'Un video de la página, para verlo después.',
   obfuscationEnabled: 'Ocultar contraseñas y datos privados (beta)',
   obfuscationHint:
-    'Beta. Viene apagado. Si lo activas, QuietReplay tapa contraseñas y datos privados en todos los archivos que escribe (incluida la lista de red), y difumina campos en las capturas. El video sigue siendo la pantalla tal como la viste.',
+    'Beta. Viene apagado hasta que elijas. Si lo activas, QuietReplay tapa contraseñas y datos privados en todos los archivos que escribe (incluida la lista de red), y difumina campos en las capturas. El video sigue siendo la pantalla tal como la viste.',
   screenshotsBetaHint:
     'Capturas (beta): Chrome captura la ventana que está delante. Mantén visible la pestaña que estás grabando, o una captura puede mostrar otra página.',
   downloadSubfolder: 'Carpeta en Descargas',
@@ -74,15 +95,30 @@ export const es: Record<MessageKey, string> = {
   reportCoverageStop: 'Se detuvo por: {reason}.',
   reportCoverageStopUser: 'pulsaste Detener y guardar',
   reportCoverageStopTab: 'se cerró la pestaña',
+  reportCoverageStopInterrupted: 'Chrome reinició QuietReplay durante la grabación',
   reportCoverageNetwork:
     'Las notas de red son solo las peticiones fetch y XHR que hizo la página. No son la lista completa del navegador.',
   reportCoverageNetworkOff: 'No se guardaron los datos de las peticiones.',
   reportCoverageComplete: 'No se recortó la lista de notas.',
   reportCoverageTruncated:
     'Un límite de tamaño recortó el inicio de la sesión. Se conservó el final.',
+  reportCoverageBodiesDropped:
+    'Un límite de tamaño quitó cuerpos antiguos de petición y respuesta. Las notas se conservaron.',
+  reportCoverageInterrupted:
+    'Chrome reinició QuietReplay durante esta grabación. Las notas de antes del reinicio se recuperaron cuando fue posible.',
+  reportCoverageVideoLost:
+    'No se pudo recuperar el video después de que QuietReplay se reiniciara.',
+  reportCoverageBridgeGap:
+    'QuietReplay no estaba observando las notas de la página desde +{from}s durante {duration}s.',
+  reportCoverageHidingOffWarn:
+    'Ocultar estaba apagado. Contraseñas, correos y otros datos privados pueden estar legibles.',
+  reportCoverageHarPlain:
+    'La lista de red y Copiar como curl pueden incluir Authorization, cookies y claves de API en claro.',
+  reportCoveragePageWorld:
+    'Las notas de red, los mensajes de consola y los errores vienen de la página. Una página hostil puede falsificarlos.',
   reportCoverageDenied: 'Se denegó el acceso al sitio: {origins}.',
   reportCoverageHidingOn:
-    'Se aplicó el filtro de datos privados (heurístico) al guardar.',
+    'Se aplicó el filtro de datos privados al guardar.',
   reportCoverageHidingOff: 'El filtro de datos privados estaba apagado.',
   reportCoverageVideoPlain:
     'El video está incluido y el filtro de datos privados no lo tapa.',
@@ -140,14 +176,26 @@ export const es: Record<MessageKey, string> = {
   viewerNoVideo: 'Esta grabación no tiene video.',
   viewerNoConsole: 'No hay mensajes con este filtro.',
   viewerRedactionOn:
-    'Se aplicó el filtro de datos privados (heurístico) al guardar',
+    'Se aplicó el filtro de datos privados al guardar',
   viewerCoverageTruncated:
     'Se quitó el inicio de esta sesión al llegar a un límite. Se conservó el final.',
+  viewerCoverageBodiesDropped:
+    'Se quitaron cuerpos antiguos de petición y respuesta al llegar a un límite. Las notas se conservaron.',
   viewerCoverageBridge:
-    'QuietReplay no estaba observando las notas de la página en este momento.',
-  viewerCoverageDenied: 'Se denegó el acceso al sitio {origin}.',
+    'QuietReplay no estaba observando las notas de la página durante {duration}s.',
+  viewerCoverageDenied:
+    'Se denegó el acceso al sitio {origin} ({duration}s).',
   viewerCoverageVideoPlain:
     'Este archivo incluye un video. Ocultar no tapa el video.',
+  viewerCoverageInterrupted:
+    'Chrome reinició QuietReplay durante esta grabación.',
+  viewerCoverageVideoLost:
+    'No se pudo recuperar el video después de que QuietReplay se reiniciara.',
+  viewerCoverageHarPlain:
+    'La lista de red y Copiar como curl pueden incluir Authorization, cookies y claves de API.',
+  viewerCoverageLegend: 'Huecos en esta línea de tiempo',
+  viewerCopyCurlWarn:
+    'Copiar como curl usa la petición tal como se guardó. Si ocultar estaba apagado, puede haber secretos en ese texto.',
   viewerWindowMeta: '{from} → {to} ({seconds}s) · QuietReplay {version}',
   viewerSummaryErrors: 'Errores',
   viewerSummaryFailed: 'No cargó',

@@ -18,7 +18,7 @@
     "redaction"
   ],
   "properties": {
-    "schema": { "const": "quietreplay/v1" },
+    "schema": { "const": "quietreplay/v2" },
     "createdAt": { "type": "string", "format": "date-time" },
     "extensionVersion": { "type": "string" },
     "page": {
@@ -88,7 +88,7 @@
       }
     },
     "coverage": {
-      "type": "object",
+      "type": ["object", "null"],
       "required": [
         "startedAt",
         "stoppedAt",
@@ -106,16 +106,29 @@
       "properties": {
         "startedAt": { "type": "string" },
         "stoppedAt": { "type": "string" },
-        "stopReason": { "type": "string" },
+        "stopReason": { "enum": ["user", "tab-closed", "interrupted"] },
         "truncated": { "type": "boolean" },
-        "dropped": { "type": ["string", "null"] },
-        "cap": { "type": ["string", "null"] },
-        "bridge": { "type": "array" },
+        "dropped": { "enum": ["start", "bodies", null] },
+        "cap": { "enum": ["events", "bodies", null] },
+        "bridge": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["from", "to"],
+            "properties": {
+              "from": { "type": "string" },
+              "to": { "type": ["string", "null"] }
+            }
+          }
+        },
         "deniedOrigins": { "type": "array", "items": { "type": "string" } },
-        "network": { "type": "string" },
+        "network": { "enum": ["page-fetch-xhr", "off"] },
         "videoIncluded": { "type": "boolean" },
         "videoRedacted": { "type": "boolean" },
-        "hidingEnabled": { "type": "boolean" }
+        "hidingEnabled": { "type": "boolean" },
+        "interrupted": { "type": "boolean" },
+        "videoLost": { "type": "boolean" },
+        "pageWorldUntrusted": { "type": "boolean" }
       },
       "additionalProperties": false
     }

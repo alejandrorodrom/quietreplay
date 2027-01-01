@@ -266,15 +266,13 @@ describe('ZIP', () => {
     expect(zip.file('manifest.json')).toBeTruthy();
 
     const report = JSON.parse(await zip.file('report.json')!.async('string'));
-    expect(report.schema).toBe('quietreplay/v1');
+    expect(report.schema).toBe('quietreplay/v2');
     expect(report.summary.errors).toBe(1);
     expect(report.summary.failedRequests).toBe(1);
     expect(report.redaction.enabled).toBe(false);
-    expect(report.coverage?.stopReason).toBe('user');
-    expect(report.coverage?.truncated).toBe(false);
+    expect(report.coverage).toBeNull();
     const markdown = await zip.file('report.md')!.async('string');
-    expect(markdown).toContain('What was observed');
-    expect(markdown).toContain('fetch and XHR');
+    expect(markdown).toContain('What you did');
 
     const consoleLog = JSON.parse(
       await zip.file('console.json')!.async('string'),

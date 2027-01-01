@@ -9,8 +9,9 @@ QuietReplay does not collect, send, or sell your data.
 - It runs inside Chrome, on your computer.
 - It records a page only after you press **Record**.
 - It saves a file to your Downloads folder.
-- It can hide passwords and private text in the saved file, and blur fields in screenshots. That option is off until you turn it on. The video is the screen as you saw it. You can leave the video out of the saved file.
-- If a recording hits a size limit, QuietReplay keeps the latest notes and drops the start. The saved report says that this happened.
+- The first time you record, it asks whether to hide passwords and private text in the saved file, and blur fields in screenshots. That option stays off until you turn it on. The video is the screen as you saw it. You can leave the video out of the saved file.
+- If a recording hits a size limit, QuietReplay keeps the latest notes, or drops older request bodies when that is the limit that was hit. The saved report says that this happened.
+- If hiding is off, the saved network list and Copy as curl may contain Authorization headers, cookies, and API keys.
 
 ## What it does not do
 
@@ -18,7 +19,7 @@ QuietReplay does not collect, send, or sell your data.
 - It sends nothing online: no statistics and no crash reports.
 - A click is saved as the name of the button or link, not as the text inside a box.
 - Each key you press is noted. In a password box the note is `*`. In other boxes it is the key itself, unless you turned on **Hide passwords and private details**, which also uses `*` for letters typed in text boxes.
-- That option is off until you turn it on. It covers common private text in the file and blurs fields in screenshots. The video is the screen as you saw it.
+- That option is off until you choose. It covers common private text in the file and blurs fields in screenshots. The video is the screen as you saw it.
 - Your settings stay in this browser. They are not copied to your Google account.
 
 ## Permissions

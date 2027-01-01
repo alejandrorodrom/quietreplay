@@ -9,8 +9,9 @@ QuietReplay no recoge, no envía y no vende tus datos.
 - Funciona dentro de Chrome, en tu equipo.
 - Solo graba la página cuando pulsas **Grabar**.
 - Guarda un archivo en tu carpeta de Descargas.
-- Puede ocultar contraseñas y datos privados en el archivo, y poner borrosos los campos en las capturas. Esa opción viene apagada. El video es la pantalla tal como la viste. Puedes dejar el video fuera del archivo guardado.
-- Si la grabación llega a un límite de tamaño, QuietReplay conserva las notas más recientes y quita el inicio. El informe guardado dice que ocurrió.
+- La primera vez que grabas, pregunta si quieres ocultar contraseñas y datos privados en el archivo, y poner borrosos los campos en las capturas. Esa opción sigue apagada hasta que la actives. El video es la pantalla tal como la viste. Puedes dejar el video fuera del archivo guardado.
+- Si la grabación llega a un límite de tamaño, QuietReplay conserva las notas más recientes, o quita cuerpos antiguos si ese es el límite alcanzado. El informe guardado dice que ocurrió.
+- Si ocultar está apagado, la lista de red y Copiar como curl pueden contener cabeceras Authorization, cookies y claves de API.
 
 ## Qué no hace
 
@@ -18,7 +19,7 @@ QuietReplay no recoge, no envía y no vende tus datos.
 - No envía nada a internet: ni estadísticas ni avisos de fallos.
 - Un clic se guarda como el nombre del botón o del enlace, no como el texto de dentro de un campo.
 - Cada tecla que pulsas queda anotada. En un campo de contraseña la nota es `*`. En los demás campos es la tecla, salvo que actives **Ocultar contraseñas y datos privados**: entonces las letras escritas en campos de texto también son `*`.
-- Esa opción viene apagada. Tapa textos privados habituales en el archivo y pone borrosos los campos en las capturas. El video es la pantalla tal como la viste.
+- Esa opción viene apagada hasta que elijas. Tapa textos privados habituales en el archivo y pone borrosos los campos en las capturas. El video es la pantalla tal como la viste.
 - Tus ajustes se quedan en este navegador. No se copian a tu cuenta de Google.
 
 ## Permisos

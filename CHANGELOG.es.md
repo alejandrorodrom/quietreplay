@@ -13,16 +13,24 @@ y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ### Añadido
 
-- `report.json` incluye un objeto `coverage` legible por máquina: cuándo empezó y paró la captura, por qué se detuvo, si un límite recortó el inicio, los intervalos con el puente conectado, el acceso denegado a un sitio y si el video está en el archivo
+- `report.json` usa el esquema `quietreplay/v2` e incluye un objeto `coverage` legible por máquina: cuándo empezó y paró la captura, por qué se detuvo, si un límite quitó notas o cuerpos, los intervalos con el puente conectado, el acceso denegado a un sitio y si el video está en el archivo. Los archivos `quietreplay/v1` se siguen abriendo
 - La página de archivos guardados muestra esos huecos en la línea de pasos
 - Mientras se graba, la ventana puede dejar el video fuera del ZIP
 - Si ocultar y el video están activos a la vez, QuietReplay avisa en la ventana, en Ajustes y al guardar
+- La primera vez que grabas, QuietReplay pregunta si quieres ocultar contraseñas y datos privados
+- Después de guardar, QuietReplay dice si el video quedó en el archivo, si ocultar estaba apagado y si la lista de red o Copiar como curl pueden contener secretos
+- Si Chrome reinicia el grabador, las notas se recuperan y el informe dice que la sesión se interrumpió
 
 ### Cambiado
 
-- Al llegar a 8.000 notas o al límite de datos de la página, la grabación sigue, se conserva el final de la sesión y la ventana lo dice. El icono muestra `!` hasta que guardas
+- Al llegar a 8.000 notas se conservan las más recientes. Al llegar al límite de datos de la página se quitan cuerpos antiguos de petición y respuesta y se conservan las notas. La ventana dice qué límite se alcanzó
 - El límite de datos de la página cuenta los cuerpos de petición y las respuestas XHR, además de las respuestas fetch
 - El aviso de la página de archivos dice que el filtro de datos privados se aplicó al guardar, y que ocultar no tapa el video
+- Los atajos de teclado dejan el video fuera del ZIP cuando ocultar está activado
+- La página ya no puede leer el token de captura desde `window`. Los clics y las teclas se anotan solo en el puente aislado. La red, la consola y los errores de la página quedan marcados como procedentes de la página
+- Los tiempos de la línea usan el momento en que empezó la grabación, también después de un recorte
+- Al cerrar la pestaña se guarda la grabación y el informe dice que se cerró la pestaña
+- El video y la lista de red vienen activados salvo que los apagues
 
 ### Corregido
 
@@ -33,6 +41,11 @@ y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 - Se ocultan cabeceras habituales de clave de API, como `api-key` y `x-goog-api-key`
 - Se actualizan las dependencias de desarrollo que marcaba `pnpm audit`: `cross-spawn`, `ws`, `css-what`, `minimatch` y `@isaacs/nonrecursive-glob-match`
 - `htmlparser2` queda fijado en 12 y `domutils` en 4.1.2, así que dejan de aplicar los avisos restantes de `domutils` del analizador HTML de WXT
+- Los atajos ya no meten en el ZIP un video sin tapar mientras ocultar está activado
+- Una petición lenta puede conservar el cuerpo de la respuesta aunque lleguen notas posteriores
+- Ocultar cubre cuerpos de texto en base64, formularios multipart, campos `csrf`, JWT en la ruta de la URL, `X-Signature` y `X-Otp`, y el DNI y los móviles de Perú cuando van etiquetados
+- En `report.json`, `coverage` puede ser `null` si el archivo se armó sin una sesión en vivo. Un límite de cuerpos se informa como cuerpos quitados, no como inicio recortado
+- Ajustes ya no pide desmarcar una casilla que solo está en la ventana. Los avisos se ven como avisos. Los huecos de la línea muestran su tiempo y su duración
 
 ## [2.1.1] - 2026-11-26
 

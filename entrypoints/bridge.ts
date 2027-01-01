@@ -4,13 +4,15 @@
  */
 
 /**
- * Injected into ISOLATED world. Receives MAIN CustomEvents and forwards to SW.
+ * Injected into ISOLATED world. Receives MAIN events on a MessagePort
+ * and forwards validated notes to the service worker.
  */
 import {
   captureKey,
   describeClickTarget,
   keydownFieldType,
 } from '../lib/describe-target';
+import { sanitizePageWorldEvent } from '../lib/page-event';
 import { cssPath } from '../lib/selector';
 
 export default defineUnlistedScript(() => {
@@ -21,25 +23,61 @@ export default defineUnlistedScript(() => {
       eventName: string;
       token: string;
       tabId: number;
+      captureBodies?: boolean;
     };
   };
   w.__quietreplay_stop_bridge?.();
   if (w.__quietreplay_bridge) return;
   const cfg = w.__quietreplay_bridge_cfg;
-  if (!cfg?.eventName || !cfg?.token) return;
+  if (!cfg?.token) return;
 
   const abort = new AbortController();
+  let mainPort: MessagePort | null = null;
+  let linked = false;
+  const handshakeTarget =
+    location.origin && location.origin !== 'null' ? location.origin : '*';
 
-  document.addEventListener(cfg.eventName, ((ev: Event) => {
-    const ce = ev as CustomEvent;
-    const detail = ce.detail as { token?: string } & Record<string, unknown>;
-    if (!detail || detail.token !== cfg.token) return;
+  const send = (event: Record<string, unknown>) => {
     void chrome.runtime.sendMessage({
       type: 'qr:event',
-      tabId: cfg.tabId,
-      event: detail,
+      event: { ...event, token: cfg.token },
     });
-  }) as EventListener, { signal: abort.signal });
+  };
+
+  const connectMain = () => {
+    if (linked) return;
+    try {
+      mainPort?.close();
+    } catch {
+      /* ignore */
+    }
+    const channel = new MessageChannel();
+    mainPort = channel.port1;
+    channel.port1.onmessage = (msg) => {
+      linked = true;
+      window.clearInterval(retry);
+      if (msg.data?.kind === 'hello') return;
+      const clean = sanitizePageWorldEvent(msg.data);
+      if (!clean) return;
+      send(clean);
+    };
+    // Same-window handshake: pin the page origin so the port is not offered
+    // with a wildcard target. Page scripts on this origin can still see the
+    // message; isolated validation and the report mark cover that.
+    window.postMessage(
+      {
+        source: 'quietreplay-iso',
+        captureBodies: cfg.captureBodies === true,
+      },
+      handshakeTarget,
+      [channel.port2],
+    );
+  };
+
+  // MAIN is injected first. Retry only until it answers hello.
+  const retry = window.setInterval(connectMain, 50);
+  connectMain();
+  window.setTimeout(() => window.clearInterval(retry), 500);
 
   document.addEventListener(
     'click',
@@ -56,18 +94,14 @@ export default defineUnlistedScript(() => {
         input instanceof HTMLSelectElement
           ? input
           : null;
-      void chrome.runtime.sendMessage({
-        type: 'qr:event',
-        tabId: cfg.tabId,
-        event: {
-          kind: 'click',
-          t: Date.now(),
-          selector: cssPath(t),
-          text: describeClickTarget(t),
-          inputType: control?.type,
-          x: ev.clientX,
-          y: ev.clientY,
-        },
+      send({
+        kind: 'click',
+        t: Date.now(),
+        selector: cssPath(t),
+        text: describeClickTarget(t),
+        inputType: control?.type,
+        x: ev.clientX,
+        y: ev.clientY,
       });
     },
     { capture: true, signal: abort.signal },
@@ -80,17 +114,13 @@ export default defineUnlistedScript(() => {
       const fieldType = keydownFieldType(t);
       const key = captureKey(ev.key, fieldType);
       if (!key) return;
-      void chrome.runtime.sendMessage({
-        type: 'qr:event',
-        tabId: cfg.tabId,
-        event: {
-          kind: 'keydown',
-          t: Date.now(),
-          selector: cssPath(t),
-          text: describeClickTarget(t),
-          inputType: fieldType,
-          key,
-        },
+      send({
+        kind: 'keydown',
+        t: Date.now(),
+        selector: cssPath(t),
+        text: describeClickTarget(t),
+        inputType: fieldType,
+        key,
       });
     },
     { capture: true, signal: abort.signal },
@@ -99,15 +129,11 @@ export default defineUnlistedScript(() => {
   window.addEventListener(
     'load',
     () => {
-      void chrome.runtime.sendMessage({
-        type: 'qr:event',
-        tabId: cfg.tabId,
-        event: {
-          kind: 'navigation',
-          t: Date.now(),
-          url: location.href,
-          title: document.title,
-        },
+      send({
+        kind: 'navigation',
+        t: Date.now(),
+        url: location.href,
+        title: document.title,
       });
     },
     { signal: abort.signal },
@@ -115,6 +141,14 @@ export default defineUnlistedScript(() => {
 
   w.__quietreplay_stop_bridge = () => {
     abort.abort();
+    window.clearInterval(retry);
+    try {
+      mainPort?.postMessage({ type: 'stop' });
+      mainPort?.close();
+    } catch {
+      /* ignore */
+    }
+    mainPort = null;
     w.__quietreplay_bridge = false;
     delete w.__quietreplay_stop_bridge;
   };

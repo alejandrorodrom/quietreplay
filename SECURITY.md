@@ -36,7 +36,7 @@ Assurance case and threat model: [docs/SECURITY_ASSURANCE.md](./docs/SECURITY_AS
 ## Scope
 
 QuietReplay is a **local-only** Chrome extension. It does not send captured data
-to any QuietReplay server. Obfuscation/redaction is optional (off by default).
+to any QuietReplay server. Obfuscation/redaction is optional (asked on first record, off until you turn it on). Page-world network and console notes can be forged by the page; clicks and keys are recorded in the isolated bridge.
 Report issues that could leak secrets when obfuscation is enabled, bypass
 `connect-src 'none'`, or escalate privileges beyond declared permissions.
 

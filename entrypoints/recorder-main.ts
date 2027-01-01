@@ -5,7 +5,7 @@
 
 /**
  * Injected into page MAIN world. Patches console, errors, fetch, XHR, history.
- * Talks to ISOLATED bridge via CustomEvent + token (never postMessage *).
+ * Talks to the ISOLATED bridge through a MessagePort handshake.
  */
 import { arrayBufferToBase64 } from '../lib/binary';
 import {
@@ -14,42 +14,78 @@ import {
   sourceFromStack,
   sourceLabel,
 } from '../lib/console-line';
+import { clipConsoleArg } from '../lib/page-event';
 
 export default defineUnlistedScript(() => {
   const w = window as Window & {
     __quietreplay_main?: boolean;
     __quietreplay_stop_main?: () => void;
-    __quietreplay_cfg?: {
-      eventName: string;
-      token: string;
-      captureBodies: boolean;
-    };
   };
   w.__quietreplay_stop_main?.();
   if (w.__quietreplay_main) return;
 
-  const cfg = w.__quietreplay_cfg;
-  if (!cfg?.eventName || !cfg?.token) return;
-
   let stopped = false;
+  let port: MessagePort | null = null;
+  let captureStarted = false;
+  let captureBodies = false;
   const abort = new AbortController();
+  const pending: Record<string, unknown>[] = [];
 
   const emit = (payload: Record<string, unknown>) => {
     if (stopped) return;
-    document.dispatchEvent(
-      new CustomEvent(cfg.eventName, {
-        detail: { token: cfg.token, ...payload },
-      }),
-    );
+    if (!port) {
+      pending.push(payload);
+      return;
+    }
+    port.postMessage(payload);
   };
+
+  const onHandshake = (ev: MessageEvent) => {
+    if (ev.source !== window) return;
+    if (
+      ev.origin &&
+      ev.origin !== 'null' &&
+      location.origin &&
+      location.origin !== 'null' &&
+      ev.origin !== location.origin
+    ) {
+      return;
+    }
+    const data = ev.data as { source?: string; captureBodies?: boolean } | null;
+    if (!data || data.source !== 'quietreplay-iso') return;
+    const next = ev.ports[0];
+    if (!next) return;
+    if (port) {
+      try {
+        port.close();
+      } catch {
+        /* ignore */
+      }
+    }
+    port = next;
+    captureBodies = data.captureBodies === true;
+    next.onmessage = (msg) => {
+      if (msg.data?.type === 'stop') w.__quietreplay_stop_main?.();
+    };
+    next.postMessage({ kind: 'hello' });
+    if (!captureStarted) {
+      captureStarted = true;
+      startCapture();
+    }
+    for (const item of pending) next.postMessage(item);
+    pending.length = 0;
+  };
+  window.addEventListener('message', onHandshake, { signal: abort.signal });
 
   const serializeArg = (arg: unknown): string => {
     try {
-      if (typeof arg === 'string') return arg;
-      if (arg instanceof Error) return `${arg.name}: ${arg.message}`;
-      return JSON.stringify(arg);
+      if (typeof arg === 'string') return clipConsoleArg(arg);
+      if (arg instanceof Error) {
+        return clipConsoleArg(`${arg.name}: ${arg.message}`);
+      }
+      return clipConsoleArg(JSON.stringify(arg) ?? String(arg));
     } catch {
-      return String(arg);
+      return clipConsoleArg(String(arg));
     }
   };
 
@@ -257,7 +293,7 @@ export default defineUnlistedScript(() => {
     init: RequestInit | undefined,
     reqHeaders: Record<string, string>,
   ): Promise<{ text?: string; encoding?: 'base64' }> => {
-    if (!cfg.captureBodies) return Promise.resolve({});
+    if (!captureBodies) return Promise.resolve({});
     try {
       if (init && 'body' in init) {
         if (init.body == null) return Promise.resolve({});
@@ -351,7 +387,7 @@ export default defineUnlistedScript(() => {
       if (res.status >= 400) {
         emitNetworkFailure(method, url, res.status, res.statusText, callStack);
       }
-      if (!stopped && cfg.captureBodies && !isEventStream(ct)) {
+      if (!stopped && captureBodies && !isEventStream(ct)) {
         void res
           .clone()
           .arrayBuffer()
@@ -443,7 +479,7 @@ export default defineUnlistedScript(() => {
       const reqHeaders = xhr.__qr.headers;
       const emptyBody: { text?: string; encoding?: 'base64' } = {};
       const bodyPromise: Promise<{ text?: string; encoding?: 'base64' }> =
-        cfg.captureBodies && body != null && !(body instanceof Document)
+        captureBodies && body != null && !(body instanceof Document)
           ? readBodyValue(body, reqHeaders)
           : Promise.resolve(emptyBody);
       xhr.addEventListener('loadend', () => {
@@ -469,7 +505,7 @@ export default defineUnlistedScript(() => {
           let responseBody: string | undefined;
           let responseEncoding: 'base64' | undefined;
           let byteSize: number | undefined;
-          if (cfg.captureBodies && !isEventStream(ct)) {
+          if (captureBodies && !isEventStream(ct)) {
             try {
               const rt = xhr.responseType;
               if (rt === '' || rt === 'text') {
@@ -550,10 +586,30 @@ export default defineUnlistedScript(() => {
   };
   window.addEventListener('popstate', nav, { signal: abort.signal });
 
+  function startCapture() {
+    emit({
+      kind: 'env',
+      t: Date.now(),
+      userAgent: navigator.userAgent,
+      viewport: [window.innerWidth, window.innerHeight],
+      dpr: window.devicePixelRatio || 1,
+      locale: navigator.language,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      url: location.href,
+      title: document.title,
+    });
+  }
+
   w.__quietreplay_stop_main = () => {
     if (stopped) return;
     stopped = true;
     abort.abort();
+    try {
+      port?.close();
+    } catch {
+      /* ignore */
+    }
+    port = null;
     for (const level of consoleLevels) {
       console[level] = originalConsole[level];
     }
@@ -567,16 +623,4 @@ export default defineUnlistedScript(() => {
     delete w.__quietreplay_stop_main;
   };
   w.__quietreplay_main = true;
-
-  emit({
-    kind: 'env',
-    t: Date.now(),
-    userAgent: navigator.userAgent,
-    viewport: [window.innerWidth, window.innerHeight],
-    dpr: window.devicePixelRatio || 1,
-    locale: navigator.language,
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    url: location.href,
-    title: document.title,
-  });
 });

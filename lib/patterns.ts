@@ -19,10 +19,12 @@ export const SENSITIVE_HEADER_SUBSTRINGS = [
   'session',
   'auth',
   'csrf',
+  'signature',
+  'otp',
 ];
 
 export const SENSITIVE_KEY_RE =
-  /pass(word)?|pwd|secret|token|api[-_]?key|auth|session|jwt|otp|pin|cvv|card/i;
+  /pass(word)?|pwd|secret|token|api[-_]?key|auth|session|jwt|otp|pin|cvv|card|csrf|xsrf|dni|documento/i;
 
 /**
  * Extra query/form names matched as whole words so `postcode`, `zipcode`,
@@ -114,6 +116,14 @@ export const IPV6_RE =
 /** Phones with a + or a separator. A bare digit string is an id, not a phone. */
 export const PHONE_RE =
   /(?<![A-Za-z0-9])(?:\+\d{1,3}[\s.-])?(?:\(\d{2,4}\)[\s.-]?|\d{2,4}[\s.-])\d{3}[\s.-]\d{4}(?![A-Za-z0-9])/g;
+
+/** Peru mobiles: 9 digits starting with 9, optional +51. */
+export const PE_PHONE_RE =
+  /(?<![A-Za-z0-9])(?:\+?51[\s.-]?)?9\d{2}[\s.-]?\d{3}[\s.-]?\d{3}(?![A-Za-z0-9])/g;
+
+/** Peru DNI next to its label, so a bare 8-digit id is left alone. */
+export const PE_DNI_RE =
+  /\b(?:dni|documento(?:\s+de\s+identidad)?)\s*[:#-]?\s*\d{8}\b/gi;
 
 export const CARD_CANDIDATE_RE =
   /\b(?:\d[ -]*?){13,19}\b/g;

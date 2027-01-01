@@ -36,8 +36,7 @@ Caso de aseguramiento y modelo de amenazas: [docs/SECURITY_ASSURANCE.es.md](./do
 ## Alcance
 
 QuietReplay es una extensión de Chrome **solo local**. No envía datos capturados
-a ningún servidor de QuietReplay. La ofuscación/redacción es opcional (apagada
-por defecto). Reporta problemas que puedan filtrar secretos con la ofuscación
+a ningún servidor de QuietReplay. La ofuscación/redacción es opcional (se pregunta al grabar por primera vez y sigue apagada hasta que la actives). Las notas de red y consola del mundo de la página pueden ser falsificadas por la página; los clics y las teclas se anotan en el puente aislado. Reporta problemas que puedan filtrar secretos con la ofuscación
 activa, saltarse `connect-src 'none'` o elevar privilegios más allá de los
 permisos declarados.
 

@@ -14,6 +14,8 @@ import {
   isSensitiveKey,
   JWT_RE,
   luhnValid,
+  PE_DNI_RE,
+  PE_PHONE_RE,
   PEM_RE,
   PHONE_RE,
   REDACTED,
@@ -72,6 +74,8 @@ export function redactText(
   t = t.replace(EMAIL_RE, REDACTED);
   t = redactCards(t);
   t = t.replace(PHONE_RE, REDACTED);
+  t = t.replace(PE_PHONE_RE, REDACTED);
+  t = t.replace(PE_DNI_RE, REDACTED);
   t = t.replace(IPV4_RE, REDACTED);
   t = t.replace(IPV6_RE, REDACTED);
   t = redactHighEntropyTokens(t);
@@ -214,13 +218,52 @@ function redactFormBody(
   return redactParamString(raw, customRules);
 }
 
+function decodeBase64Utf8(raw: string): string | null {
+  try {
+    const bin = atob(raw.replace(/\s/g, ''));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    if (bytes.includes(0)) return null;
+    return new TextDecoder().decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+function encodeBase64Utf8(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+function redactMultipart(raw: string, customRules: CustomRedactionRule[]): string {
+  return raw.replace(
+    /(Content-Disposition:[^\n]*\bname="([^"]+)"[^\n]*\r?\n(?:Content-Type:[^\n]*\r?\n)?\r?\n)([\s\S]*?)(?=\r?\n--)/gi,
+    (full, head: string, name: string, value: string) => {
+      if (isSensitiveKey(name)) return `${head}${REDACTED}`;
+      return `${head}${redactText(value, customRules)}`;
+    },
+  );
+}
+
 /** Redact a captured request/response body using its Content-Type when known. */
 export function redactBody(
   raw: string,
   contentType: string | undefined,
   customRules: CustomRedactionRule[] = [],
+  encoding?: 'base64',
 ): string {
+  if (encoding === 'base64') {
+    const decoded = decodeBase64Utf8(raw);
+    if (decoded == null) return raw;
+    const redacted = redactBody(decoded, contentType, customRules);
+    return redacted === decoded ? raw : encodeBase64Utf8(redacted);
+  }
   const mime = (contentType ?? '').toLowerCase().split(';')[0]!.trim();
+  if (mime === 'multipart/form-data' || /^--+[^\n]+\r?\nContent-Disposition:/i.test(raw)) {
+    return redactMultipart(raw, customRules);
+  }
   if (
     mime === 'application/x-www-form-urlencoded' ||
     (!mime && looksLikeForm(raw))
@@ -285,6 +328,18 @@ export function redactUrl(
       );
     }
     if (u.password) u.password = REDACTED;
+    u.pathname = u.pathname
+      .split('/')
+      .map((part) => {
+        if (!part) return part;
+        if (JWT_RE.test(part)) {
+          JWT_RE.lastIndex = 0;
+          return REDACTED;
+        }
+        JWT_RE.lastIndex = 0;
+        return redactText(part, customRules);
+      })
+      .join('/');
     const hash = u.hash.startsWith('#') ? u.hash.slice(1) : u.hash;
     if (hash.includes('=')) {
       u.hash = redactParamString(hash, customRules);

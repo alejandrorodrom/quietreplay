@@ -44,7 +44,10 @@ export class QuietReplayCaseError extends Error {
 export function isQuietReplayReport(value: unknown): value is ReportJson {
   if (!value || typeof value !== 'object') return false;
   const r = value as Record<string, unknown>;
-  return r.schema === 'quietreplay/v1' && typeof r.createdAt === 'string';
+  return (
+    (r.schema === 'quietreplay/v1' || r.schema === 'quietreplay/v2') &&
+    typeof r.createdAt === 'string'
+  );
 }
 
 function mimeForPath(path: string): string {
@@ -63,7 +66,7 @@ async function readJson<T>(zip: JSZip, path: string): Promise<T | null> {
 }
 
 /**
- * Parse a QuietReplay case ZIP (`report.json` with schema quietreplay/v1).
+ * Parse a QuietReplay case ZIP (`report.json` with schema quietreplay/v1 or v2).
  */
 export async function loadQuietReplayCase(file: Blob): Promise<LoadedCase> {
   let zip: JSZip;
