@@ -26,6 +26,7 @@ import {
   markCheckpointTail,
   markInterrupted,
   markPageCaptureCut,
+  markPageCaptureCompromised,
   markScreenshotsDropped,
   markUnrecordedFrame,
   markVideoLost,
@@ -47,6 +48,7 @@ import {
   loadReviewedExport,
   purgeExpiredLastExport,
   saveLastExport,
+  saveReviewedExport,
 } from '../lib/last-export';
 import {
   deleteAllShots,
@@ -72,10 +74,22 @@ import {
 } from '../lib/redact-checkpoint';
 import {
   ensureSettings,
+  loadSettingsWithManagedTimeout,
+  MANAGED_BOOT_READ_MS,
   retentionMs,
   saveSettings,
   type LoadedSettings,
 } from '../lib/settings';
+import {
+  bootHookOwned,
+  bootHookStolen,
+  shouldRotateCaptureChannel,
+} from '../lib/inject-live';
+import { savingRestoreAction } from '../lib/save-progress';
+import {
+  reviewedCopyMatchesOriginal,
+  sha256Hex,
+} from '../lib/review-bind';
 import { resolveIncludeVideo, saveNotices } from '../lib/save-options';
 import {
   canMarkReviewed,
@@ -107,6 +121,9 @@ type TabState = CaptureRecordState & {
   stopReason: StopReason;
   checkpointIssue: 'quota' | 'write' | null;
   notesIssue: boolean;
+  downloadId: number | null;
+  savedOk: boolean;
+  saveFilename?: string;
 };
 
 type PersistedArm = {
@@ -118,6 +135,9 @@ type PersistedArm = {
   handshakeNonce?: string;
   channelId?: string;
   status?: TabStatus;
+  downloadId?: number | null;
+  savedOk?: boolean;
+  saveFilename?: string;
 };
 
 const ARMED_KEY = 'quietreplay.armed';
@@ -161,9 +181,22 @@ function randomToken(): string {
   return [...a].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function getSettings(): Promise<LoadedSettings> {
-  if (!settingsCache) settingsCache = await ensureSettings();
-  return settingsCache;
+let settingsBoot = true;
+
+async function getSettings(opts?: { reload?: boolean }): Promise<LoadedSettings> {
+  if (
+    !opts?.reload &&
+    settingsCache &&
+    !settingsCache.managedReadFailed
+  ) {
+    return settingsCache;
+  }
+  const loaded = settingsBoot
+    ? await loadSettingsWithManagedTimeout(MANAGED_BOOT_READ_MS)
+    : await ensureSettings();
+  settingsBoot = false;
+  settingsCache = loaded.managedReadFailed ? null : loaded;
+  return loaded;
 }
 
 function recoveryDisabled(settings: LoadedSettings): boolean {
@@ -224,6 +257,9 @@ async function persistArmed() {
       handshakeNonce: st.handshakeNonce,
       channelId: st.channelId,
       status: st.status,
+      downloadId: st.downloadId,
+      savedOk: st.savedOk,
+      saveFilename: st.saveFilename,
     };
   }
   await chrome.storage.session.set({ [ARMED_KEY]: payload });
@@ -578,21 +614,26 @@ async function restoreArmed() {
       markCheckpointTail(coverage);
     }
     if (meta?.status === 'saving') {
-      const prior = await readLastSave();
-      if (prior.lastSave?.downloadId != null) {
+      let downloadState: string | null = null;
+      if (meta.downloadId != null) {
         try {
-          const found = await chrome.downloads.search({
-            id: prior.lastSave.downloadId,
-          });
-          if (found[0]?.state === 'complete') {
-            await deleteSession(tabId);
-            await deleteNotes(tabId);
-            await deleteShotsForTab(tabId);
-            continue;
-          }
+          const found = await chrome.downloads.search({ id: meta.downloadId });
+          downloadState = found[0]?.state ?? null;
         } catch {
-          /* search can fail; fall through to export */
+          downloadState = null;
         }
+      }
+      if (
+        savingRestoreAction({
+          savedOk: meta.savedOk,
+          downloadId: meta.downloadId,
+          downloadState,
+        }) === 'already-saved'
+      ) {
+        await deleteSession(tabId);
+        await deleteNotes(tabId);
+        await deleteShotsForTab(tabId);
+        continue;
       }
       const events = mergeShots(
         mergedEvents,
@@ -655,6 +696,9 @@ async function restoreArmed() {
       stopReason: 'user',
       checkpointIssue: null,
       notesIssue: false,
+      downloadId: meta?.downloadId ?? null,
+      savedOk: meta?.savedOk ?? false,
+      saveFilename: meta?.saveFilename,
     });
     reapplyBadge(tabId);
     const restored = tabs.get(tabId)!;
@@ -674,7 +718,10 @@ async function setBadge(tabId: number, status: TabStatus) {
     idle: { text: '', color: '#5c5a55' },
     armed: {
       text:
-        st?.capNotice || st?.coverage.interrupted || st?.checkpointIssue
+        st?.capNotice ||
+        st?.coverage.interrupted ||
+        st?.checkpointIssue ||
+        st?.notesIssue
           ? 'REC!'
           : 'REC',
       color: '#9b1c1c',
@@ -862,19 +909,27 @@ async function captureShot(
       dataUrl,
     };
     const outcome = st.buffer.push(shot);
+    let shotStored = false;
     try {
-      if (!recoveryDisabled(settings)) await saveShot(tabId, st.token, shot);
+      if (!recoveryDisabled(settings)) {
+        await saveShot(tabId, st.token, shot);
+        shotStored = true;
+      }
     } catch {
       markScreenshotsDropped(st.coverage);
     }
     st.lastCaptureAt = now;
-    st.shotsTaken += 1;
+    if (shotStored) st.shotsTaken += 1;
     if (outcome.dropped) forgetNetworkBody(st, outcome.dropped);
     if (outcome.result === 'trimmed') {
-      st.coverage.truncated = true;
-      st.coverage.dropped = 'start';
-      if (!st.coverage.cap) st.coverage.cap = 'events';
-      if (!st.capNotice) st.capNotice = 'events';
+      if (shot.kind === 'screenshot') {
+        markScreenshotsDropped(st.coverage);
+      } else {
+        st.coverage.truncated = true;
+        st.coverage.dropped = 'start';
+        if (!st.coverage.cap) st.coverage.cap = 'events';
+        if (!st.capNotice) st.capNotice = 'events';
+      }
     }
     schedulePersist(tabId);
   } catch {
@@ -929,21 +984,21 @@ async function noteUnrecordedFrames(tabId: number, st: TabState) {
         };
       },
     });
-    const recordedOrigins = new Set<string>();
     const childOrigins = new Set<string>();
     st.coverage.unrecordedFrames = [];
+    const listedOrigins = new Set<string>();
     for (const row of listed) {
       const result = row.result;
       if (!result) continue;
-      if (result.recorded && result.origin) recordedOrigins.add(result.origin);
+      if (result.origin) listedOrigins.add(result.origin);
       if (!result.recorded && result.origin && row.frameId !== 0) {
-        markUnrecordedFrame(st.coverage, result.origin);
+        markUnrecordedFrame(st.coverage, result.origin, row.frameId);
       }
       for (const origin of result.children ?? []) childOrigins.add(origin);
     }
     for (const origin of childOrigins) {
       if (!origin || origin === 'null' || origin === 'about:') continue;
-      if (!recordedOrigins.has(origin)) markUnrecordedFrame(st.coverage, origin);
+      if (!listedOrigins.has(origin)) markUnrecordedFrame(st.coverage, origin);
     }
   } catch {
     /* listing frames is best effort */
@@ -959,7 +1014,44 @@ async function injectCapture(
   reinjecting.add(tabId);
   try {
     const settings = await getSettings();
-    if (mode === 'all') {
+    let mainAlive = false;
+    let bridgeAlive = false;
+    let bootExists = false;
+    try {
+      const live = await chrome.scripting.executeScript({
+        target: { tabId, frameIds: [0] },
+        world: 'ISOLATED',
+        func: () =>
+          Boolean(
+            (window as unknown as { __quietreplay_bridge?: boolean })
+              .__quietreplay_bridge,
+          ),
+      });
+      bridgeAlive = live[0]?.result === true;
+      const main = await chrome.scripting.executeScript({
+        target: { tabId, frameIds: [0] },
+        world: 'MAIN',
+        func: () => {
+          const w = window as unknown as {
+            __quietreplay_main?: boolean;
+            __quietreplay_boot?: unknown;
+          };
+          return {
+            main: Boolean(w.__quietreplay_main),
+            boot: Object.prototype.hasOwnProperty.call(window, '__quietreplay_boot'),
+          };
+        },
+      });
+      mainAlive = main[0]?.result?.main === true;
+      bootExists = main[0]?.result?.boot === true;
+    } catch {
+      mainAlive = false;
+      bridgeAlive = false;
+    }
+    if (bootHookStolen({ bootExists, mainAlive })) {
+      markPageCaptureCompromised(st.coverage);
+    }
+    if (shouldRotateCaptureChannel({ mode, mainAlive, bridgeAlive })) {
       st.handshakeNonce = randomToken();
       st.channelId = randomToken().slice(0, 16);
     }
@@ -993,7 +1085,15 @@ async function injectCapture(
     await chrome.scripting.executeScript({
       target: frames,
       world: 'ISOLATED',
-      func: (token, tabIdArg, captureBodies, handshakeNonce, channelId, onlyNew) => {
+      func: (
+        token,
+        tabIdArg,
+        captureBodies,
+        handshakeNonce,
+        channelId,
+        onlyNew,
+        keepLive,
+      ) => {
         const w = window as unknown as {
           __quietreplay_bridge?: boolean;
           __quietreplay_bridge_cfg: unknown;
@@ -1006,7 +1106,7 @@ async function injectCapture(
           handshakeNonce,
           channelId,
         };
-        if (!onlyNew) w.__quietreplay_bridge = false;
+        if (!onlyNew && !keepLive) w.__quietreplay_bridge = false;
       },
       args: [
         st.token,
@@ -1015,35 +1115,76 @@ async function injectCapture(
         st.handshakeNonce,
         st.channelId,
         mode === 'new',
+        mode === 'all' && mainAlive && bridgeAlive,
       ],
     });
-    await chrome.scripting.executeScript({
-      target: frames,
-      world: 'MAIN',
-      files: ['recorder-main.js'],
-    });
+    if (!st.coverage.pageCaptureCompromised) {
+      await chrome.scripting.executeScript({
+        target: frames,
+        world: 'MAIN',
+        files: ['recorder-main.js'],
+      });
+    }
     // Isolated listener must be installed before MAIN emits env.
     await chrome.scripting.executeScript({
       target: frames,
       world: 'ISOLATED',
       files: ['bridge.js'],
     });
-    await chrome.scripting.executeScript({
-      target: frames,
-      world: 'MAIN',
-      func: (handshakeKey: string, captureBodies: boolean, channelId: string) => {
-        const desc = Object.getOwnPropertyDescriptor(window, '__quietreplay_boot');
-        if (!desc || desc.configurable !== false || typeof desc.value !== 'function') {
-          return;
-        }
-        (desc.value as (key: string, bodies: boolean, channel?: string) => void)(
-          handshakeKey,
-          captureBodies,
-          channelId,
-        );
-      },
-      args: [st.handshakeNonce, settings.captureBodies, st.channelId],
-    });
+    if (!st.coverage.pageCaptureCompromised) {
+      const owned = await chrome.scripting.executeScript({
+        target: { tabId, frameIds: [0] },
+        world: 'MAIN',
+        func: () => {
+          const w = window as unknown as {
+            __quietreplay_boot_ok?: boolean;
+            __quietreplay_main?: boolean;
+          };
+          const desc = Object.getOwnPropertyDescriptor(window, '__quietreplay_boot');
+          return {
+            bootOk: w.__quietreplay_boot_ok === true,
+            mainAlive: w.__quietreplay_main === true,
+            configurable: desc?.configurable,
+            isFunction: typeof desc?.value === 'function',
+          };
+        },
+      });
+      const top = owned[0]?.result;
+      if (
+        !top ||
+        !bootHookOwned({
+          bootOk: top.bootOk === true,
+          mainAlive: top.mainAlive === true,
+          configurable: top.configurable,
+          isFunction: top.isFunction === true,
+        })
+      ) {
+        markPageCaptureCompromised(st.coverage);
+      } else {
+        await chrome.scripting.executeScript({
+          target: frames,
+          world: 'MAIN',
+          func: (handshakeKey: string, captureBodies: boolean, channelId: string) => {
+            const w = window as unknown as { __quietreplay_boot_ok?: boolean };
+            const desc = Object.getOwnPropertyDescriptor(window, '__quietreplay_boot');
+            if (
+              w.__quietreplay_boot_ok !== true ||
+              !desc ||
+              desc.configurable !== false ||
+              typeof desc.value !== 'function'
+            ) {
+              return;
+            }
+            (desc.value as (key: string, bodies: boolean, channel?: string) => void)(
+              handshakeKey,
+              captureBodies,
+              channelId,
+            );
+          },
+          args: [st.handshakeNonce, settings.captureBodies, st.channelId],
+        });
+      }
+    }
     if (mode === 'all') markBridgeAttached(st.coverage, nowMs());
     await noteUnrecordedFrames(tabId, st);
     void persistArmed();
@@ -1091,6 +1232,8 @@ async function armTab(tabId: number) {
     stopReason: 'user',
     checkpointIssue: null,
     notesIssue: false,
+    downloadId: null,
+    savedOk: false,
   };
   tabs.set(tabId, st);
   await persistArmed();
@@ -1134,9 +1277,9 @@ async function stopPageHooks(tabId: number) {
 async function clearTabCapture(tabId: number) {
   await stopPageHooks(tabId);
   if (videoTabId === tabId) await stopVideo();
+  await deleteNotes(tabId);
   tabs.delete(tabId);
   await deleteSession(tabId);
-  await deleteNotes(tabId);
   await deleteShotsForTab(tabId);
   await persistArmed();
   await setBadge(tabId, 'idle');
@@ -1325,6 +1468,8 @@ async function saveAndStopTab(
   if (!st || st.status === 'saving') return;
   st.status = 'saving';
   st.stopReason = stopReason;
+  st.savedOk = false;
+  st.downloadId = null;
   await persistArmed();
   await setBadge(tabId, 'saving');
   await flushPersist(tabId);
@@ -1337,6 +1482,15 @@ async function saveAndStopTab(
   try {
     const stillOnOrigin = await tabStillMatchesArm(tabId, st.originPattern);
     if (stopReason !== 'tab-closed' && stillOnOrigin) {
+      try {
+        const tab = await chrome.tabs.get(tabId);
+        if (typeof tab.windowId === 'number') {
+          await chrome.windows.update(tab.windowId, { focused: true });
+        }
+        await chrome.tabs.update(tabId, { active: true });
+      } catch {
+        /* the tab may already be gone */
+      }
       await captureShot(tabId, st, { force: true });
     }
     await stopPageHooks(tabId);
@@ -1380,6 +1534,7 @@ async function saveAndStopTab(
     const folder =
       settings.downloadSubfolder.replace(/[/\\]/g, '') || 'quietreplay';
     const hold = settings.managed.requireReviewBeforeShare === true;
+    await persistArmed();
     const downloadId = hold
       ? null
       : await chrome.downloads.download({
@@ -1387,6 +1542,9 @@ async function saveAndStopTab(
           filename: `${folder}/${filename}`,
           saveAs: false,
         });
+    st.downloadId = typeof downloadId === 'number' ? downloadId : null;
+    st.saveFilename = filename;
+    await persistArmed();
     exported = true;
     try {
       if (!recoveryDisabled(settings) || hold) {
@@ -1417,6 +1575,8 @@ async function saveAndStopTab(
         captureBodies: settings.captureBodies,
       }),
     });
+    st.savedOk = true;
+    await persistArmed();
   } finally {
     await videoPromise;
     await stopPageHooks(tabId);
@@ -1526,9 +1686,6 @@ export default defineBackground(() => {
       const st = tabs.get(tabId);
       if (st?.status === 'armed') {
         void (async () => {
-          if (info.status === 'loading') {
-            markBridgeDetached(st.coverage, nowMs());
-          }
           const ok = await tabStillMatchesArm(tabId, st.originPattern);
           if (!ok) {
             // Cross-origin navigation ends the recording. Save what we have
@@ -1604,7 +1761,7 @@ export default defineBackground(() => {
         return;
       }
       if (msg?.type === 'qr:get-status') {
-        const settingsForTtl = await getSettings();
+        const settingsForTtl = await getSettings({ reload: true });
         const ttl = retentionMs(settingsForTtl.managed, SESSION_TTL_MS);
         await purgeExpiredLastExport(ttl, nowMs());
         await deleteExpiredShots(nowMs(), ttl);
@@ -1683,7 +1840,40 @@ export default defineBackground(() => {
           return;
         }
         const held = Boolean(lastSave?.pendingReview || lastSave?.pendingRecovered);
-        const reviewedRow = held ? ((await loadReviewedExport()) ?? null) : null;
+        let reviewedRow = held ? ((await loadReviewedExport()) ?? null) : null;
+        if (held && lastSave && reviewedRow) {
+          const original = await loadLastExport();
+          if (!original) {
+            sendResponse({ ok: false });
+            return;
+          }
+          const originalSha256 = await sha256Hex(original.bytes);
+          if (
+            !reviewedCopyMatchesOriginal({
+              originalFilename: lastSave.filename,
+              originalSha256,
+              reviewedSourceFilename: reviewedRow.sourceFilename,
+              reviewedSourceSha256: reviewedRow.sourceSha256,
+            })
+          ) {
+            // Bind on first confirm if the viewer stored the copy without hashes.
+            if (
+              fromCheckbox &&
+              !reviewedRow.sourceSha256 &&
+              original.filename === lastSave.filename
+            ) {
+              reviewedRow = {
+                ...reviewedRow,
+                sourceFilename: lastSave.filename,
+                sourceSha256: originalSha256,
+              };
+              await saveReviewedExport(reviewedRow);
+            } else {
+              sendResponse({ ok: false });
+              return;
+            }
+          }
+        }
         if (
           held &&
           !canReleaseReviewed({

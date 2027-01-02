@@ -105,9 +105,11 @@ export function applyManagedSettings(
   };
 }
 
-const MANAGED_READ_MS = 2000;
+export const MANAGED_READ_MS = 2000;
+/** Cold start can be slower than a later popup read. */
+export const MANAGED_BOOT_READ_MS = 5000;
 
-async function readManaged(): Promise<{
+async function readManagedOnce(timeoutMs: number): Promise<{
   managed: ManagedPolicy;
   failed: boolean;
 }> {
@@ -122,7 +124,7 @@ async function readManaged(): Promise<{
         new Promise<never>((_, reject) => {
           timer = setTimeout(
             () => reject(new Error('managed-timeout')),
-            MANAGED_READ_MS,
+            timeoutMs,
           );
         }),
       ]);
@@ -133,6 +135,31 @@ async function readManaged(): Promise<{
   } catch {
     return { managed: { ...RESTRICTIVE_MANAGED }, failed: true };
   }
+}
+
+async function readManaged(
+  timeoutMs = MANAGED_READ_MS,
+): Promise<{
+  managed: ManagedPolicy;
+  failed: boolean;
+}> {
+  const delays = [0, 120, 360];
+  let last = await readManagedOnce(timeoutMs);
+  for (const wait of delays.slice(1)) {
+    if (!last.failed) return last;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    last = await readManagedOnce(timeoutMs);
+  }
+  return last;
+}
+
+export async function loadSettingsWithManagedTimeout(
+  timeoutMs: number,
+): Promise<LoadedSettings> {
+  const data = await chrome.storage.local.get(KEY);
+  const raw = (data[KEY] ?? {}) as Partial<Settings>;
+  const next = applyStoredSettings(raw);
+  return withManaged(next, await readManaged(timeoutMs));
 }
 
 function withManaged(

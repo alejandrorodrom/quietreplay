@@ -90,6 +90,13 @@ y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 - Una copia para compartir reescribe el informe legible y los hashes. El aviso dice qué contiene la copia
 - Tras reiniciar el navegador, una grabación recuperada espera a que la guardes o la descartes
 - Las capturas tapan los campos de contraseña aunque ocultar esté apagado. Un RUC de Perú o un CPF de Brasil sin etiqueta se dejan visibles; los valores etiquetados se siguen tapando
+- Un `pushState` en la misma página conserva las notas de consola, red y navegación
+- Reiniciar QuietReplay mientras se guarda un archivo ya no borra esa sesión porque terminó una descarga anterior
+- Tras reiniciar el navegador, se reintenta una lectura fallida de la política, y un archivo recuperado se puede guardar salvo que haga falta revisarlo
+- Si la página definió primero el gancho de arranque, QuietReplay no entrega la clave de las notas y el informe lo dice
+- Cuando ocultar está activado, se tapa un valor junto a un nombre de documento conocido. La lista está en la política de privacidad
+- Una copia revisada solo se libera si coincide con el original retenido. La copia para compartir conserva el idioma del informe original
+- Los marcos a los que QuietReplay no puede entrar se nombran con su id de marco. **REC!** también sale cuando no se pudieron guardar las notas
 
 ## [2.1.1] - 2026-11-26
 

@@ -11,6 +11,8 @@
 - [Contributing](CONTRIBUTING.md): local setup and PR checklist
 - [Security](SECURITY.md): private vulnerability reporting
 - [Changelog](CHANGELOG.md): release notes
+- [Deploy](docs/DEPLOY.md): organization policy and fail-closed defaults
+- [Deploy (ES)](docs/DEPLOY.es.md)
 
 ## Optional
 

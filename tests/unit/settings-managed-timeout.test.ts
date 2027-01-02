@@ -43,7 +43,7 @@ describe('managed storage timeout', () => {
 
   it('applies the strictest policy when the managed read hangs', async () => {
     const pending = loadSettings();
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(2000 + 120 + 2000 + 360 + 2000);
     const loaded = await pending;
     expect(loaded.managedReadFailed).toBe(true);
     expect(loaded.videoEnabled).toBe(false);

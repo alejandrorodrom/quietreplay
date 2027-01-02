@@ -14,6 +14,8 @@ export const PAGE_WORLD_EVENT_KINDS = [
   'network-body',
   'env',
   'navigation',
+  'heartbeat',
+  'capture-cut',
 ] as const;
 
 const PAGE_WORLD_SET = new Set<string>(PAGE_WORLD_EVENT_KINDS);
@@ -106,6 +108,14 @@ export function sanitizePageWorldEvent(
       t,
       url,
       title: asString(ev.title, 1024) ?? '',
+      pageWorld: true,
+      seq: asNumber(ev.seq),
+    };
+  }
+  if (kind === 'heartbeat' || kind === 'capture-cut') {
+    return {
+      kind,
+      t,
       pageWorld: true,
       seq: asNumber(ev.seq),
     };

@@ -56,6 +56,8 @@ export type ReportCoverage = {
   screenshotsDropped?: boolean;
   /** True when page-world notes stopped arriving (for example dispatchEvent was replaced). */
   pageCaptureCut?: boolean;
+  /** True when the page installed a boot hook before QuietReplay and the key was not delivered. */
+  pageCaptureCompromised?: boolean;
 };
 
 export type CoverageDraft = {
@@ -75,6 +77,7 @@ export type CoverageDraft = {
   bodiesTruncated: boolean;
   screenshotsDropped: boolean;
   pageCaptureCut: boolean;
+  pageCaptureCompromised: boolean;
 };
 
 export function newCoverageDraft(
@@ -98,6 +101,7 @@ export function newCoverageDraft(
     bodiesTruncated: false,
     screenshotsDropped: false,
     pageCaptureCut: false,
+    pageCaptureCompromised: false,
   };
 }
 
@@ -136,9 +140,20 @@ export function markDeniedOrigin(draft: CoverageDraft, origin: string): void {
   if (!draft.deniedOrigins.includes(label)) draft.deniedOrigins.push(label);
 }
 
-export function markUnrecordedFrame(draft: CoverageDraft, origin: string): void {
-  if (!draft.unrecordedFrames) draft.unrecordedFrames = [];
+export function unrecordedFrameLabel(origin: string, frameId?: number): string {
   const label = originLabel(origin);
+  if (!label) return '';
+  if (typeof frameId === 'number') return `${label} (frame ${frameId})`;
+  return label;
+}
+
+export function markUnrecordedFrame(
+  draft: CoverageDraft,
+  origin: string,
+  frameId?: number,
+): void {
+  if (!draft.unrecordedFrames) draft.unrecordedFrames = [];
+  const label = unrecordedFrameLabel(origin, frameId);
   if (label && !draft.unrecordedFrames.includes(label)) {
     draft.unrecordedFrames.push(label);
   }
@@ -154,6 +169,10 @@ export function markScreenshotsDropped(draft: CoverageDraft): void {
 
 export function markPageCaptureCut(draft: CoverageDraft): void {
   draft.pageCaptureCut = true;
+}
+
+export function markPageCaptureCompromised(draft: CoverageDraft): void {
+  draft.pageCaptureCompromised = true;
 }
 
 export function markInterrupted(draft: CoverageDraft, at?: number): void {
@@ -213,6 +232,7 @@ export function serializeCoverage(
     bodiesTruncated: draft.bodiesTruncated ? true : undefined,
     screenshotsDropped: draft.screenshotsDropped ? true : undefined,
     pageCaptureCut: draft.pageCaptureCut ? true : undefined,
+    pageCaptureCompromised: draft.pageCaptureCompromised ? true : undefined,
   };
 }
 
@@ -224,6 +244,7 @@ export function normalizeCoverageDraft(draft: CoverageDraft): CoverageDraft {
   draft.lostTailMs ??= 0;
   draft.screenshotsDropped ??= false;
   draft.pageCaptureCut ??= false;
+  draft.pageCaptureCompromised ??= false;
   if (draft.dropped === 'screenshots') {
     draft.screenshotsDropped = true;
     draft.dropped = draft.cap === 'events' ? 'start' : draft.cap === 'bodies' ? 'bodies' : null;

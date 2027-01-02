@@ -73,6 +73,8 @@ export type ReportJson = {
   notHidden?: string[];
   /** True when this file is a reviewed copy saved from the viewer. */
   shareCopy?: boolean;
+  /** Language used for report.md when the file was saved. */
+  locale?: Locale;
 };
 
 function envFrom(events: CapturedEvent[]) {
@@ -234,6 +236,7 @@ export async function buildReport(
     },
     coverage: opts.coverage ?? null,
     notHidden: notHiddenNotes(reportDraftFiles(opts), locale, opts.coverage),
+    locale,
   };
 
   const md = renderReportMarkdown(report, locale, custom, obfuscate);
@@ -281,6 +284,7 @@ export function renderReportMarkdown(
 }
 
 function formatGapSeconds(ms: number): string {
+  if (!ms) return '—';
   return (ms / 1000).toFixed(1);
 }
 
@@ -345,7 +349,9 @@ function buildMarkdown(
     if (report.coverage.deniedOrigins.length) {
       lines.push(
         `- ${t(locale, 'reportCoverageDenied', {
-          origins: report.coverage.deniedOrigins.join(', '),
+          origins: report.coverage.deniedOrigins
+            .map((origin) => origin.replace(/\/\*$/, ''))
+            .join(', '),
         })}`,
       );
     }
@@ -364,6 +370,9 @@ function buildMarkdown(
     }
     if (report.coverage.pageCaptureCut) {
       lines.push(`- ${t(locale, 'reportCoveragePageCut')}`);
+    }
+    if (report.coverage.pageCaptureCompromised) {
+      lines.push(`- ${t(locale, 'reportCoveragePageCompromised')}`);
     }
     const gaps = coverageGaps(report.coverage, report.window.from).filter(
       (gap) => gap.kind === 'bridge',
@@ -400,11 +409,13 @@ function buildMarkdown(
       }`,
     );
     lines.push(`- ${t(locale, 'reportCoveragePageWorld')}`);
-    lines.push(`## ${t(locale, 'reportNotHiddenTitle')}`);
-    for (const note of report.notHidden ?? []) {
-      lines.push(`- ${note}`);
+    if (report.notHidden?.length) {
+      lines.push(`## ${t(locale, 'reportNotHiddenTitle')}`);
+      for (const note of report.notHidden) {
+        lines.push(`- ${note}`);
+      }
+      lines.push('');
     }
-    lines.push('');
   }
   lines.push(`## ${t(locale, 'reportSteps')}`);
   if (!report.steps.length) {

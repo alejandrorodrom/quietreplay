@@ -319,17 +319,23 @@ export const en = {
     'A screenshot was left out because hiding could not cover it.',
   reportCoveragePageCut:
     'Page notes stopped arriving. The page may have blocked QuietReplay.',
+  reportCoveragePageCompromised:
+    'The page had already taken the capture hook. QuietReplay did not hand over the note key.',
   managedReadFailed:
     'QuietReplay could not read the organization policy. The strictest settings are in use.',
   pendingReview:
     'Review the recording in the viewer before it is saved to Downloads.',
   recoveredAsk:
     'A recording was recovered after the browser restarted. Save it to Downloads, or discard it.',
+  recoveredReview:
+    'A recording was recovered after the browser restarted. Review it in the viewer before it is saved to Downloads.',
   saveRecovered: 'Save recovered file',
   viewerCoverageScreenshotsDropped:
     'A screenshot was left out because hiding could not cover it.',
   viewerCoveragePageCut:
     'Page notes stopped arriving during this recording.',
+  viewerCoveragePageCompromised:
+    'The page captured the boot hook. Page notes were not trusted for this recording.',
 } as const;
 
 export type MessageKey = keyof typeof en;

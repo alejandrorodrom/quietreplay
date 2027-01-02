@@ -90,6 +90,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A share copy rewrites the readable report and the file hashes. The status line lists what the copy contains
 - After a browser restart, a recovered recording waits until you save it or discard it
 - Screenshots cover password fields even when hiding is off. An unlabeled Peru RUC or Brazil CPF stays visible; labeled values are still covered
+- A same-page `pushState` keeps console, network, and navigation notes
+- Restarting QuietReplay while a file is saving no longer drops that session because an earlier download finished
+- After a browser restart, a failed organization-policy read is retried, and a recovered file can be saved unless review is required
+- If the page defined the capture boot hook first, QuietReplay does not hand over the note key and the report says so
+- When hiding is on, a value next to a known document name is covered. The name list is in the privacy policy
+- A reviewed copy is released only when it matches the held original. The share copy keeps the language of the original report
+- Frames QuietReplay cannot enter are named with their frame id. **REC!** also appears when notes could not be saved
 
 ## [2.1.1] - 2026-11-26
 

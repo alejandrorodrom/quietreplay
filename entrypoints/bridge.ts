@@ -26,6 +26,7 @@ import {
 export default defineUnlistedScript(() => {
   const w = window as Window & {
     __quietreplay_bridge?: boolean;
+    __quietreplay_rebind_bridge?: () => void;
     __quietreplay_stop_bridge?: () => void;
     __quietreplay_collect_rects?: (
       extra?: string[],
@@ -41,17 +42,23 @@ export default defineUnlistedScript(() => {
       channelId?: string;
     };
   };
-  if (w.__quietreplay_bridge) return;
+  if (w.__quietreplay_bridge) {
+    w.__quietreplay_rebind_bridge?.();
+    return;
+  }
   w.__quietreplay_stop_bridge?.();
   const cfg = w.__quietreplay_bridge_cfg;
   if (!cfg?.token) return;
 
   const abort = new AbortController();
-  const handshakeKey = cfg.handshakeNonce ?? '';
-  const channelId = cfg.channelId ?? '';
+  let handshakeKey = cfg.handshakeNonce ?? '';
+  let channelId = cfg.channelId ?? '';
   const replay = new ReplayGuard();
   let lastPageNoteAt = 0;
   let pageWatch: ReturnType<typeof setTimeout> | null = null;
+  let pagePulse: ReturnType<typeof setInterval> | null = null;
+  let pageListener: ((ev: Event) => void) | null = null;
+  const PAGE_STALE_MS = 8000;
 
   const send = (event: Record<string, unknown>) => {
     void chrome.runtime.sendMessage({
@@ -75,41 +82,87 @@ export default defineUnlistedScript(() => {
     });
   };
 
-  if (handshakeKey && channelId) {
-    document.addEventListener(
-      pageEventChannel(channelId),
-      (ev) => {
-        const detail = (ev as CustomEvent).detail as
-          | { body?: string; mac?: string }
-          | undefined;
-        const body = typeof detail?.body === 'string' ? detail.body : '';
-        const mac = typeof detail?.mac === 'string' ? detail.mac : '';
-        void verifyPagePayload(handshakeKey, body, mac).then((ok) => {
-          if (!ok) return;
-          let parsed: unknown;
-          try {
-            parsed = JSON.parse(body) as unknown;
-          } catch {
-            return;
-          }
-          const clean = sanitizePageWorldEvent(parsed);
-          if (!clean) return;
-          const seq = typeof clean.seq === 'number' ? clean.seq : 0;
-          if (!replay.accept(channelId, seq)) return;
-          const { seq: _seq, ...rest } = clean;
-          void _seq;
-          lastPageNoteAt = nowMs();
-          send({ ...rest, pageWorld: true });
-        });
-      },
-      { signal: abort.signal },
-    );
-    pageWatch = setTimeout(() => {
-      if (!lastPageNoteAt) {
-        void chrome.runtime.sendMessage({ type: 'qr:page-cut' });
+  const markCut = () => {
+    void chrome.runtime.sendMessage({ type: 'qr:page-cut' });
+  };
+
+  const onPageNote = (ev: Event) => {
+    const detail = (ev as CustomEvent).detail as
+      | { body?: string; mac?: string }
+      | undefined;
+    const body = typeof detail?.body === 'string' ? detail.body : '';
+    const mac = typeof detail?.mac === 'string' ? detail.mac : '';
+    const key = handshakeKey;
+    const channel = channelId;
+    void verifyPagePayload(key, body, mac).then((ok) => {
+      if (!ok) return;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(body) as unknown;
+      } catch {
+        return;
       }
+      const clean = sanitizePageWorldEvent(parsed);
+      if (!clean) return;
+      const seq = typeof clean.seq === 'number' ? clean.seq : 0;
+      if (!replay.accept(channel, seq)) return;
+      const { seq: _seq, ...rest } = clean;
+      void _seq;
+      lastPageNoteAt = nowMs();
+      if (clean.kind === 'heartbeat') return;
+      if (clean.kind === 'capture-cut') {
+        markCut();
+        return;
+      }
+      send({ ...rest, pageWorld: true });
+    });
+  };
+
+  const attachPageChannel = () => {
+    if (pageListener && channelId) {
+      document.removeEventListener(pageEventChannel(channelId), pageListener);
+    }
+    if (!handshakeKey || !channelId) return;
+    pageListener = onPageNote;
+    document.addEventListener(pageEventChannel(channelId), pageListener, {
+      signal: abort.signal,
+    });
+  };
+
+  const watchPageNotes = () => {
+    if (pageWatch) clearTimeout(pageWatch);
+    if (pagePulse) clearInterval(pagePulse);
+    if (!handshakeKey || !channelId) return;
+    pageWatch = setTimeout(() => {
+      if (!lastPageNoteAt) markCut();
     }, 4000);
+    pagePulse = setInterval(() => {
+      if (!lastPageNoteAt) return;
+      if (nowMs() - lastPageNoteAt > PAGE_STALE_MS) markCut();
+    }, 2000);
+  };
+
+  if (handshakeKey && channelId) {
+    attachPageChannel();
+    watchPageNotes();
   }
+
+  w.__quietreplay_rebind_bridge = () => {
+    const next = w.__quietreplay_bridge_cfg;
+    if (!next?.token) return;
+    const nextKey = next.handshakeNonce ?? '';
+    const nextChannel = next.channelId ?? '';
+    if (nextKey === handshakeKey && nextChannel === channelId) return;
+    if (pageListener && channelId) {
+      document.removeEventListener(pageEventChannel(channelId), pageListener);
+    }
+    handshakeKey = nextKey;
+    channelId = nextChannel;
+    replay.reset();
+    lastPageNoteAt = 0;
+    attachPageChannel();
+    watchPageNotes();
+  };
 
   document.addEventListener(
     'click',
@@ -215,10 +268,12 @@ export default defineUnlistedScript(() => {
     abort.abort();
     frames.disconnect();
     if (pageWatch) clearTimeout(pageWatch);
+    if (pagePulse) clearInterval(pagePulse);
     if (frameTimer) clearTimeout(frameTimer);
     document.open = origOpen as Document['open'];
     document.write = origWrite as Document['write'];
     w.__quietreplay_bridge = false;
+    delete w.__quietreplay_rebind_bridge;
     delete w.__quietreplay_stop_bridge;
     delete w.__quietreplay_collect_rects;
     delete w.__quietreplay_has_fields;

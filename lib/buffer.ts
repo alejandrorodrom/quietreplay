@@ -7,6 +7,8 @@ import type { CapturedEvent } from './types';
 
 /** Soft caps so a busy page cannot retain unbounded capture state. */
 export const MAX_CAPTURE_EVENTS = 8_000;
+/** Screenshots kept in memory. Oldest shots are dropped after this. */
+export const MAX_SCREENSHOTS = 1_200;
 /** Aggregate retained network-body characters (request+response text). */
 export const MAX_NETWORK_BODY_CHARS = 25 * 1024 * 1024;
 
@@ -30,8 +32,20 @@ export class CircularBuffer {
   }
 
   push(event: CapturedEvent): PushOutcome {
+    if (event.kind === 'screenshot') {
+      const shots = this.events.filter((row) => row.kind === 'screenshot').length;
+      if (shots >= MAX_SCREENSHOTS) {
+        const dropAt = this.events.findIndex((row) => row.kind === 'screenshot');
+        const dropped =
+          dropAt >= 0 ? this.events.splice(dropAt, 1)[0] : undefined;
+        this.events.push(event);
+        return { result: 'trimmed', dropped };
+      }
+      this.events.push(event);
+      return { result: 'ok' };
+    }
     const notes = this.events.filter((row) => row.kind !== 'screenshot').length;
-    if (event.kind !== 'screenshot' && notes >= MAX_CAPTURE_EVENTS) {
+    if (notes >= MAX_CAPTURE_EVENTS) {
       const dropAt = this.events.findIndex(
         (row) => row.kind !== 'env' && row.kind !== 'screenshot',
       );

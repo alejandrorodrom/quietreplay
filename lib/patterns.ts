@@ -103,8 +103,132 @@ export function isSensitiveKey(key: string): boolean {
   ) {
     return false;
   }
-  return keyWords(key).some((w) => SENSITIVE_KEY_WORDS.has(w));
+  if (keyWords(key).some((w) => SENSITIVE_KEY_WORDS.has(w))) return true;
+  return isConfidentialDocKey(key);
 }
+
+/**
+ * Names of confidential identity, tax, bank and social-security documents.
+ * A value is hidden when it sits next to one of these labels or field names.
+ * Short tokens match only as a whole word.
+ */
+export const CONFIDENTIAL_DOC_LABELS = [
+  'dni',
+  'dnie',
+  'nie',
+  'nif',
+  'cif',
+  'tie',
+  'cedula',
+  'cédula',
+  'cc',
+  'ci',
+  'dui',
+  'dpi',
+  'curp',
+  'ine',
+  'rg',
+  'documento de identidad',
+  'national id',
+  'identity card',
+  'passport',
+  'pasaporte',
+  'passaporte',
+  'driver license',
+  'driving licence',
+  'licencia de conducir',
+  'cnh',
+  'ruc',
+  'rut',
+  'rfc',
+  'nit',
+  'cuit',
+  'cuil',
+  'cpf',
+  'cnpj',
+  'ssn',
+  'sin',
+  'tin',
+  'ein',
+  'itin',
+  'nino',
+  'vat',
+  'iva',
+  'gst',
+  'tfn',
+  'pesel',
+  'cnp',
+  'codice fiscale',
+  'bsn',
+  'hetu',
+  'pps',
+  'aadhaar',
+  'pan',
+  'iban',
+  'swift',
+  'bic',
+  'clabe',
+  'cci',
+  'cbu',
+  'cvu',
+  'routing',
+  'aba',
+  'sort code',
+  'account number',
+  'numero de cuenta',
+  'número de cuenta',
+  'nhs',
+  'nss',
+  'imss',
+  'nuss',
+  'seguro social',
+  'social security',
+] as const;
+
+function foldDocLabel(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const CONFIDENTIAL_DOC_SET = new Set(
+  CONFIDENTIAL_DOC_LABELS.map((label) => foldDocLabel(label)),
+);
+
+export function isConfidentialDocKey(key: string): boolean {
+  if (!key) return false;
+  const folded = foldDocLabel(key);
+  if (CONFIDENTIAL_DOC_SET.has(folded)) return true;
+  const compact = folded.replace(/\s+/g, '');
+  if (CONFIDENTIAL_DOC_SET.has(compact)) return true;
+  return keyWords(key).some((word) => CONFIDENTIAL_DOC_SET.has(foldDocLabel(word)));
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const CONFIDENTIAL_LABEL_ALT = [
+  ...new Set(
+    CONFIDENTIAL_DOC_LABELS.flatMap((label) => [
+      label.toLowerCase(),
+      foldDocLabel(label),
+    ]),
+  ),
+]
+  .sort((a, b) => b.length - a.length)
+  .map((label) => escapeRegExp(label).replace(/ /g, '[\\s_-]+'))
+  .join('|');
+
+/** Label plus a nearby identifier. Bare numbers without a label stay visible. */
+export const CONFIDENTIAL_LABELED_RE = new RegExp(
+  `(?<![\\p{L}\\p{N}_])(?:${CONFIDENTIAL_LABEL_ALT})(?![\\p{L}\\p{N}_])\\s*[:#-]?\\s*[A-Za-z0-9][A-Za-z0-9./_-]{3,32}`,
+  'giu',
+);
 
 export const JWT_RE =
   /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g;

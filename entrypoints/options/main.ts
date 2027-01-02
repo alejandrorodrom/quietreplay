@@ -188,16 +188,18 @@ form.addEventListener('submit', async (e) => {
   }
   const patch: Partial<Settings> = {
     locale,
-    captureBodies: bodiesEl.checked,
-    videoEnabled: videoEl.checked,
-    obfuscationEnabled: obfuscationEl.checked,
-    downloadSubfolder: folderEl.value.trim() || 'quietreplay',
     customRedactionRules: result.rules,
     customBlurSelectors: blurEl.value
       .split('\n')
       .map((l) => l.trim())
       .filter(Boolean),
   };
+  if (!bodiesEl.disabled) patch.captureBodies = bodiesEl.checked;
+  if (!videoEl.disabled) patch.videoEnabled = videoEl.checked;
+  if (!obfuscationEl.disabled) patch.obfuscationEnabled = obfuscationEl.checked;
+  if (!folderEl.disabled) {
+    patch.downloadSubfolder = folderEl.value.trim() || 'quietreplay';
+  }
 
   saveBtn.disabled = true;
   await chrome.runtime.sendMessage({ type: 'qr:save-settings', patch });

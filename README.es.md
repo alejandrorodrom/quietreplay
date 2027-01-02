@@ -79,7 +79,7 @@ Si **Grabar un video** está activado, bajo el botón sale una de estas frases:
 | Marca | Significado |
 |-------|-------------|
 | **REC** | Esta pestaña se está grabando. |
-| **REC!** | Esta pestaña sigue grabando. Se alcanzó un límite de tamaño, o Chrome reinició QuietReplay durante la grabación. |
+| **REC!** | Esta pestaña sigue grabando. Se alcanzó un límite de tamaño, Chrome reinició QuietReplay, no se pudo escribir una copia de recuperación, o no se pudieron guardar las notas. |
 | **…** | Esta pestaña se está guardando. |
 | **✓** | Acaba de guardarse. Desaparece al momento. |
 
@@ -141,11 +141,11 @@ La primera vez que pulsas **Grabar**, y solo si nunca guardaste esta elección, 
 | Capturas al hacer clic, al cambiar de página y una al parar. Como mucho, una cada 2 segundos. | |
 | Un video de esa pestaña, si **Grabar un video** está activado y la grabación sale bien | |
 
-Ocultar, cuando lo activas, tapa en el archivo textos privados habituales: correos, teléfonos, números de tarjeta, direcciones IP, contraseñas dentro de una dirección web y cadenas largas que parecen un secreto. También tapa cabeceras de petición que llevan un inicio de sesión, una cookie o un token. Puede dejar fuera algo que tú consideres privado, y puede tapar algo que querías conservar (un correo, por ejemplo). También se aplican las líneas de **Palabras que quieres ocultar en el archivo**.
+Ocultar, cuando lo activas, tapa en el archivo textos privados habituales: correos, teléfonos, números de tarjeta, direcciones IP, contraseñas dentro de una dirección web, cadenas largas que parecen un secreto, y un valor junto a un nombre de documento como DNI, RUC, CPF, SSN, pasaporte o IBAN. La lista completa está en [PRIVACY.es.md](./PRIVACY.es.md). Un número sin etiqueta no se adivina por su longitud, salvo un IBAN válido, una tarjeta, un CPF con puntos y un DNI de Perú de 8 dígitos. También tapa cabeceras de petición que llevan un inicio de sesión, una cookie o un token. Puede dejar fuera algo que tú consideres privado, y puede tapar algo que querías conservar (un correo, por ejemplo). También se aplican las líneas de **Palabras que quieres ocultar en el archivo**.
 
 Las capturas tapan los campos de texto, las áreas de texto y las **Zonas que quieres ver borrosas** en la foto. La página no se pone borrosa. El video queda como viste la pantalla.
 
-Si tu organización administra QuietReplay, Ajustes muestra **Administrado por tu organización** en las opciones bloqueadas. Los administradores pueden fijar `forceHiding`, `disableVideo`, `disableNetworkBodies`, `disableRecoveryCopy`, `downloadSubfolder`, `retentionHours` y `requireReviewBeforeShare` con Chrome Enterprise o `ExtensionSettings` de Edge, y pueden bloquear sitios con `runtime_blocked_hosts`. `retentionHours` cubre las copias de recuperación y el último ZIP en el navegador. No borra un ZIP que ya está en Descargas.
+Si tu organización administra QuietReplay, Ajustes muestra **Administrado por tu organización** en las opciones bloqueadas. Los administradores pueden fijar `forceHiding`, `disableVideo`, `disableNetworkBodies`, `disableRecoveryCopy`, `downloadSubfolder`, `retentionHours` y `requireReviewBeforeShare` con Chrome Enterprise o `ExtensionSettings` de Edge, y pueden bloquear sitios con `runtime_blocked_hosts`. `retentionHours` cubre las copias de recuperación y el último ZIP en el navegador. No borra un ZIP que ya está en Descargas. Si no se puede leer la política, QuietReplay espera hasta 5 segundos al arrancar y 2 segundos después, reintenta, usa los ajustes más estrictos y lo dice. Ver [docs/DEPLOY.es.md](./docs/DEPLOY.es.md).
 
 Ejemplo de JSON de política:
 

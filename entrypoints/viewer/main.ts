@@ -289,6 +289,10 @@ function syncSaveTogetherButton() {
     bundleStatus.textContent = t(locale, 'viewerReviewBundleBlocked');
   } else {
     saveBundleBtn.removeAttribute('aria-disabled');
+    saveBundleBtn.removeAttribute('aria-describedby');
+    if (bundleStatus.textContent === t(locale, 'viewerReviewBundleBlocked')) {
+      bundleStatus.textContent = '';
+    }
   }
 }
 
@@ -521,10 +525,17 @@ function renderDetail() {
     if (report.coverage?.pageCaptureCut) {
       bits.push(t(locale, 'viewerCoveragePageCut'));
     }
-    if (report.redaction.enabled && report.files.video) {
+    if (report.coverage?.pageCaptureCompromised) {
+      bits.push(t(locale, 'viewerCoveragePageCompromised'));
+    }
+    const hidingOn =
+      report.coverage?.hidingEnabled ?? report.redaction.enabled;
+    const videoInFile =
+      report.coverage?.videoIncluded ?? Boolean(report.files.video);
+    if (hidingOn && videoInFile) {
       bits.push(t(locale, 'viewerCoverageVideoPlain'));
     }
-    if (!report.redaction.enabled) {
+    if (!hidingOn) {
       bits.push(t(locale, 'viewerCoverageHidingOff'));
     }
     coverageNote.hidden = bits.length === 0;
@@ -602,6 +613,7 @@ function renderDetail() {
         t: gap.t,
         kind: 'gap' as const,
         dash:
+          gap.t === 0 ||
           gap.kind === 'denied' ||
           gap.kind === 'frame' ||
           gap.kind === 'lost-tail' ||
@@ -1543,6 +1555,14 @@ async function boot() {
   } catch {
     locale = 'en';
   }
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local' || !changes['quietreplay.lastSave']) return;
+    const next = changes['quietreplay.lastSave']?.newValue as
+      | { pendingReview?: boolean }
+      | undefined;
+    pendingReview = Boolean(next?.pendingReview);
+    renderCaseList();
+  });
   const params = new URLSearchParams(location.search);
   if (params.get('last') === '1') {
     try {

@@ -211,7 +211,7 @@ function applyLocale(locale: Locale, res: StatusResponse) {
   if (showSaved && lastSave) {
     savedFileEl.textContent = `✓ ${t(locale, 'savedFile', { file: lastSave.filename })}`;
     savedFolderEl.textContent = lastSave.pendingReview
-      ? t(locale, 'pendingReview')
+      ? ''
       : lastSave.pendingRecovered
         ? t(locale, 'recoveredAsk')
         : t(locale, 'savedFolder', {
@@ -238,7 +238,9 @@ function applyLocale(locale: Locale, res: StatusResponse) {
       ? t(locale, 'tabClosedSaved')
       : '';
     recoveredSaveEl.textContent = lastSave.pendingRecovered
-      ? t(locale, 'recoveredAsk')
+      ? lastSave.pendingReview
+        ? t(locale, 'recoveredReview')
+        : t(locale, 'recoveredAsk')
       : lastSave.recovered
         ? t(locale, 'recoveredSaved')
         : '';
@@ -252,9 +254,7 @@ function applyLocale(locale: Locale, res: StatusResponse) {
       lastSave.pendingRecovered
     );
     discardSaveBtn.textContent = t(locale, 'discardSave');
-    saveNoticeEl.textContent = lastSave.pendingReview
-      ? t(locale, 'pendingReview')
-      : '';
+    saveNoticeEl.textContent = '';
   } else {
     recoveredSaveEl.textContent = '';
     saveRecoveredBtn.hidden = true;

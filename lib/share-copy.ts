@@ -110,11 +110,14 @@ export async function buildShareCopy(
     zip.remove('video.webm');
     omittedVideo = true;
   }
-  const locale: Locale = opts.locale ?? 'en';
   const reportFile = zip.file('report.json');
   if (reportFile) {
     try {
       const report = JSON.parse(await reportFile.async('string')) as ReportJson;
+      const locale: Locale =
+        report.locale === 'es' || report.locale === 'en'
+          ? report.locale
+          : (opts.locale ?? 'en');
       report.shareCopy = true;
       if (omittedVideo) {
         if (report.files) report.files.video = null;

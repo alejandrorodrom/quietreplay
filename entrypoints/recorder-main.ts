@@ -21,6 +21,7 @@ import { pageEventChannel, signPagePayload } from '../lib/page-mac';
 export default defineUnlistedScript(() => {
   const w = window as Window & {
     __quietreplay_main?: boolean;
+    __quietreplay_boot_ok?: boolean;
     __quietreplay_stop_main?: () => void;
   };
   if (w.__quietreplay_main) return;
@@ -36,6 +37,7 @@ export default defineUnlistedScript(() => {
   const abort = new AbortController();
   const pending: Record<string, unknown>[] = [];
   const MAX_PENDING = 500;
+  let usedPageDispatch = false;
   const native = (() => {
     try {
       const iframe = document.createElement('iframe');
@@ -59,12 +61,19 @@ export default defineUnlistedScript(() => {
         CustomEvent: typeof CE === 'function' ? CE : CustomEvent,
       };
     } catch {
+      usedPageDispatch = true;
       return {
         dispatch: EventTarget.prototype.dispatchEvent,
         CustomEvent,
       };
     }
   })();
+  if (
+    native.dispatch === EventTarget.prototype.dispatchEvent ||
+    native.CustomEvent === CustomEvent
+  ) {
+    usedPageDispatch = true;
+  }
   const nativeDispatch = native.dispatch;
   const NativeCustomEvent = native.CustomEvent;
 
@@ -89,11 +98,13 @@ export default defineUnlistedScript(() => {
   };
 
   const boot = (key: string, bodies: boolean, channel?: string) => {
-    if (ready || !key) return;
-    handshakeKey = key;
+    if (!key) return;
     if (typeof channel !== 'string' || !channel) return;
+    const rotated = ready && (handshakeKey !== key || channelId !== channel);
+    handshakeKey = key;
     channelId = channel;
     captureBodies = bodies === true;
+    if (rotated) seq = 0;
     ready = true;
     if (!captureStarted) {
       captureStarted = true;
@@ -110,7 +121,9 @@ export default defineUnlistedScript(() => {
       enumerable: false,
       writable: false,
     });
+    w.__quietreplay_boot_ok = true;
   } catch {
+    w.__quietreplay_boot_ok = false;
     /* the page locked the boot property */
   }
 
@@ -643,6 +656,17 @@ export default defineUnlistedScript(() => {
       url: location.href,
       title: document.title,
     });
+    if (usedPageDispatch) {
+      emit({ kind: 'capture-cut', t: nowMs() });
+    }
+    const beat = window.setInterval(() => {
+      if (stopped) {
+        window.clearInterval(beat);
+        return;
+      }
+      emit({ kind: 'heartbeat', t: nowMs() });
+    }, 2000);
+    abort.signal.addEventListener('abort', () => window.clearInterval(beat));
   }
 
   w.__quietreplay_stop_main = () => {
@@ -668,7 +692,8 @@ export default defineUnlistedScript(() => {
     history.pushState = origPushState;
     history.replaceState = origReplaceState;
     w.__quietreplay_main = false;
+    w.__quietreplay_boot_ok = false;
     delete w.__quietreplay_stop_main;
   };
-  w.__quietreplay_main = true;
+  if (w.__quietreplay_boot_ok) w.__quietreplay_main = true;
 });

@@ -37,6 +37,9 @@ import { DEFAULT_SETTINGS } from '../../lib/types';
 import type { CapturedEvent } from '../../lib/types';
 import { loadBundleZip, QuietReplayBundleError } from '../../lib/bundle';
 import JSZip from 'jszip';
+import { readFileSync } from 'node:fs';
+import Ajv2020 from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
 
 describe('patterns extras', () => {
   it('highEntropy rejects short or low-variety strings', () => {
@@ -308,6 +311,13 @@ describe('zip/har/report extras for gold coverage', () => {
     );
     expect(report.steps.some((s) => s.type === 'navigation')).toBe(true);
     expect(markdown).toContain('Opened Next');
+    const schema = JSON.parse(
+      readFileSync('schemas/report.schema.json', 'utf8'),
+    ) as object;
+    const ajv = new Ajv2020({ allErrors: true, strict: false });
+    addFormats(ajv);
+    const validate = ajv.compile(schema);
+    expect(validate(report), ajv.errorsText(validate.errors)).toBe(true);
   });
 
   it('buildHar cookie parsing and empty base64 size', () => {

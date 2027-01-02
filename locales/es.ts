@@ -324,15 +324,21 @@ export const es: Record<MessageKey, string> = {
     'Se dejó fuera una captura porque ocultar no pudo taparla.',
   reportCoveragePageCut:
     'Dejaron de llegar notas de la página. Puede que la página bloqueara QuietReplay.',
+  reportCoveragePageCompromised:
+    'La página ya había tomado el gancho de captura. QuietReplay no entregó la clave de las notas.',
   managedReadFailed:
     'QuietReplay no pudo leer la política de la organización. Se usan los ajustes más estrictos.',
   pendingReview:
     'Revisa la grabación en el visor antes de que se guarde en Descargas.',
   recoveredAsk:
     'Se recuperó una grabación tras reiniciar el navegador. Guárdala en Descargas o descártala.',
+  recoveredReview:
+    'Se recuperó una grabación tras reiniciar el navegador. Revísala en el visor antes de que se guarde en Descargas.',
   saveRecovered: 'Guardar archivo recuperado',
   viewerCoverageScreenshotsDropped:
     'Se dejó fuera una captura porque ocultar no pudo taparla.',
   viewerCoveragePageCut:
     'Dejaron de llegar notas de la página durante esta grabación.',
+  viewerCoveragePageCompromised:
+    'La página tomó el gancho de arranque. Las notas de la página no se trataron como fiables en esta grabación.',
 };

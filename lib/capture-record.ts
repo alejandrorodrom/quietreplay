@@ -13,6 +13,7 @@ import {
 import {
   markBodiesTruncated,
   markCapHit,
+  markScreenshotsDropped,
   type CapKind,
   type CoverageDraft,
 } from './coverage';
@@ -148,6 +149,10 @@ function notePush(
 ): CapKind | null {
   if (outcome.dropped) forgetNetworkBody(st, outcome.dropped);
   if (outcome.result === 'trimmed') {
+    if (outcome.dropped?.kind === 'screenshot') {
+      markScreenshotsDropped(st.coverage);
+      return null;
+    }
     markCapHit(st.coverage, 'events');
     if (!st.capNotice) st.capNotice = 'events';
     return 'events';

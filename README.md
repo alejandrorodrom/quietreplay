@@ -79,7 +79,7 @@ If **Record a video** is on, a line under the button says one of these:
 | Badge | Meaning |
 |-------|---------|
 | **REC** | This tab is recording. |
-| **REC!** | This tab is still recording. A size cap was hit, or Chrome restarted QuietReplay during the recording. |
+| **REC!** | This tab is still recording. A size cap was hit, Chrome restarted QuietReplay, a recovery copy could not be written, or notes could not be saved. |
 | **…** | This tab is saving. |
 | **✓** | Just saved. It disappears after a moment. |
 
@@ -141,11 +141,11 @@ The first time you press **Record**, and only if you have never saved this choic
 | Screenshots when you click, when the page changes, and one when you stop. At most one every 2 seconds. | |
 | A video of that tab, if **Record a video** is on and the recording succeeds | |
 
-Hiding, when you turn it on, covers common private text in the file: email addresses, phone numbers, card numbers, IP addresses, passwords in a web address, and long secret-looking strings. It also covers request headers that carry a sign-in, a cookie, or a token. It can miss something you consider private, and it can cover something you wanted to keep (an email address, for example). Your extra lines under **Words to hide in the file** are applied too.
+Hiding, when you turn it on, covers common private text in the file: email addresses, phone numbers, card numbers, IP addresses, passwords in a web address, long secret-looking strings, and a value next to a document name such as DNI, RUC, CPF, SSN, passport, or IBAN. The full list of names is in [PRIVACY.md](./PRIVACY.md). A number with no label is not guessed from its length, except a valid IBAN, a card number, a punctuated CPF, and an 8-digit Peru DNI. It also covers request headers that carry a sign-in, a cookie, or a token. It can miss something you consider private, and it can cover something you wanted to keep (an email address, for example). Your extra lines under **Words to hide in the file** are applied too.
 
 Screenshots cover text fields, text areas, and any **Areas to blur** you listed, on the captured picture. The page itself is not blurred. The video stays as you saw the screen.
 
-If your organization manages QuietReplay, Settings shows **Managed by your organization** on locked choices. Administrators can set `forceHiding`, `disableVideo`, `disableNetworkBodies`, `disableRecoveryCopy`, `downloadSubfolder`, `retentionHours`, and `requireReviewBeforeShare` with Chrome Enterprise or Edge `ExtensionSettings`, and can block sites with `runtime_blocked_hosts`. `retentionHours` covers recovery copies and the last ZIP in the browser. It does not delete a ZIP already saved in Downloads.
+If your organization manages QuietReplay, Settings shows **Managed by your organization** on locked choices. Administrators can set `forceHiding`, `disableVideo`, `disableNetworkBodies`, `disableRecoveryCopy`, `downloadSubfolder`, `retentionHours`, and `requireReviewBeforeShare` with Chrome Enterprise or Edge `ExtensionSettings`, and can block sites with `runtime_blocked_hosts`. `retentionHours` covers recovery copies and the last ZIP in the browser. It does not delete a ZIP already saved in Downloads. If the policy cannot be read, QuietReplay waits up to 5 seconds on startup and 2 seconds later, retries, then uses the strictest settings and says so. See [docs/DEPLOY.md](./docs/DEPLOY.md).
 
 Example policy JSON:
 

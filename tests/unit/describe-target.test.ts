@@ -219,7 +219,7 @@ describe('captureKey / displayKey / maybeMaskKey', () => {
     Object.defineProperty(hostEv, 'composedPath', {
       value: () => [host, document.body],
     });
-    expect(keydownFieldTypeFromEvent(hostEv)).toBe('unknown');
+    expect(keydownFieldTypeFromEvent(hostEv)).toBeUndefined();
 
     const btn = document.getElementById('go')!;
     const btnEv = new Event('keydown');

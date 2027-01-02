@@ -92,6 +92,7 @@
       "items": { "type": "string" }
     },
     "shareCopy": { "type": "boolean" },
+    "locale": { "enum": ["en", "es"] },
     "coverage": {
       "type": ["object", "null"],
       "required": [
@@ -140,7 +141,8 @@
         "caps": { "type": "array", "items": { "enum": ["events", "bodies"] } },
         "bodiesTruncated": { "type": "boolean" },
         "screenshotsDropped": { "type": "boolean" },
-        "pageCaptureCut": { "type": "boolean" }
+        "pageCaptureCut": { "type": "boolean" },
+        "pageCaptureCompromised": { "type": "boolean" }
       },
       "additionalProperties": false
     }

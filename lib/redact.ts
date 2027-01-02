@@ -25,6 +25,7 @@ import {
   PE_DNI_RE,
   PE_PHONE_RE,
   PE_RUC_RE,
+  CONFIDENTIAL_LABELED_RE,
   PEM_RE,
   PHONE_RE,
   REDACTED,
@@ -72,7 +73,7 @@ function redactHighEntropyTokens(text: string): string {
   // Dots and slashes stay out of the token so a URL is not one secret.
   // 40+ skips request ids and UUIDs, which are not passwords.
   return text.replace(/\b[A-Za-z0-9+_=]{40,}\b/g, (m) => {
-    if (m.includes('REDACTED') || m.startsWith('[REDACTED]')) return m;
+    if (m.includes('REDACTED')) return REDACTED;
     if (looksLikeHashToken(m)) return m;
     if (/^[A-Za-z0-9]{8,20}$/.test(m) && /[A-Z]/.test(m) && /\d/.test(m)) {
       return m;
@@ -173,6 +174,11 @@ export function redactText(
   t = t.replace(BR_CPF_LABELED_RE, REDACTED);
   t = t.replace(BR_CPF_RE, REDACTED);
   t = t.replace(IBAN_RE, (m) => (ibanValid(m) ? REDACTED : m));
+  t = t.replace(CONFIDENTIAL_LABELED_RE, (match) => {
+    const label = match.replace(/[:#-]?\s*[A-Za-z0-9][A-Za-z0-9./_-]{3,32}$/u, '');
+    return `${label}${REDACTED}`;
+  });
+  t = t.replace(/\[REDACTED\]=+/g, REDACTED);
   if (t.includes('(')) {
     t = t.replace(
       GRAPHQL_SENSITIVE_ARG_RE,

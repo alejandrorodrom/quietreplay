@@ -214,11 +214,31 @@ export function openOrClosedShadow(el: Element): ShadowRoot | null {
   return el.shadowRoot;
 }
 
-/** True when the host may hide a field the isolated world cannot see. */
-export function isClosedShadowHost(el: Element): boolean {
+/** Closed shadow or a custom-element host whose inner field is not visible. */
+export function isOpaqueClosedHost(el: Element): boolean {
   const root = openOrClosedShadow(el);
   if (root && root.mode === 'closed') return true;
   if (!el.shadowRoot && el.tagName.includes('-')) return true;
+  return false;
+}
+
+/** True when the host may hide a field the isolated world cannot see. */
+export function isClosedShadowHost(el: Element): boolean {
+  if (isOpaqueClosedHost(el)) return true;
+  const root = openOrClosedShadow(el);
+  if (el.shadowRoot || root) return false;
+  if (el === el.ownerDocument?.body || el === el.ownerDocument?.documentElement) {
+    return false;
+  }
+  const doc = el.ownerDocument;
+  const focused = doc?.activeElement === el;
+  const lightText = (el.textContent ?? '').trim();
+  const lightField = Boolean(
+    el.querySelector?.('input, textarea, select, [contenteditable="true"]'),
+  );
+  // Without chrome.dom, a focused host with no readable light-DOM field is
+  // treated as closed so screenshots still cover it.
+  if (focused && !lightField && !lightText) return true;
   return false;
 }
 
@@ -241,7 +261,7 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   }
   // Custom-element hosts (including closed shadow roots) may hide a field.
   if (target.tagName.includes('-')) return true;
-  if (isClosedShadowHost(target)) return true;
+  if (isOpaqueClosedHost(target)) return true;
   return false;
 }
 
@@ -454,12 +474,8 @@ export function keydownFieldTypeFromEvent(ev: Event): string | undefined {
   if (!el) return undefined;
   const open = nonFieldKeyType(el);
   if (open) return open;
-  const path = typeof ev.composedPath === 'function' ? ev.composedPath() : [];
-  const first = path.find((node): node is Element => node instanceof Element);
   // Closed shadow retargets the event to the host; the real field is hidden.
-  if (first === el && (el === ev.target || isClosedShadowHost(el))) {
-    if (!nonFieldKeyType(el)) return 'unknown';
-  }
-  if (isClosedShadowHost(el)) return 'unknown';
+  // A focused plain div is not an unknown field: keys stay visible when hiding is off.
+  if (isOpaqueClosedHost(el) && !nonFieldKeyType(el)) return 'unknown';
   return undefined;
 }

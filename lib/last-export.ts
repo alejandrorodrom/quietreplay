@@ -10,6 +10,8 @@ export type LastExport = {
   mime: string;
   bytes: ArrayBuffer;
   savedAt?: number;
+  sourceFilename?: string;
+  sourceSha256?: string;
 };
 
 /** Default lifetime of the IndexedDB copy used by Open in viewer. */

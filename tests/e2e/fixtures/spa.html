@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>SPA fixture</title>
+  </head>
+  <body>
+    <h1>SPA</h1>
+    <button id="go" type="button">Next</button>
+    <p id="status">idle</p>
+    <script>
+      let n = 0;
+      document.getElementById('go').addEventListener('click', async () => {
+        n += 1;
+        history.pushState({ n }, '', '/step-' + n);
+        console.log('spa-console-' + n);
+        await fetch('/api/ping?n=' + n);
+        document.getElementById('status').textContent = 'step-' + n;
+      });
+    </script>
+  </body>
+</html>
