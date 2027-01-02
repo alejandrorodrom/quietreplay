@@ -27,6 +27,7 @@ import {
   type LoadedCase,
 } from '../../lib/load-case';
 import { coverageGaps } from '../../lib/coverage';
+import { loadLastExport } from '../../lib/last-export';
 import type { ReportJson } from '../../lib/report';
 import type { Locale, Settings } from '../../lib/types';
 import type { MessageKey } from '../../locales/en';
@@ -191,11 +192,14 @@ function applyChromeLabels() {
     'viewerIntro',
   );
   addBtn.textContent = t(locale, 'viewerAddCases');
+  const openSavedBtn = document.getElementById('open-saved-file');
+  if (openSavedBtn) openSavedBtn.textContent = t(locale, 'viewerOpenFile');
   document.getElementById('cases-heading')!.textContent = t(
     locale,
     'viewerCases',
   );
-  document.getElementById('case-empty')!.textContent = t(locale, 'viewerEmpty');
+  document.getElementById('case-empty')!.textContent =
+    cases.length === 0 ? t(locale, 'viewerEmpty') : '';
   document.getElementById('bundle-heading')!.textContent = t(
     locale,
     'viewerSaveTogether',
@@ -479,6 +483,9 @@ function renderDetail() {
     if (report.redaction.enabled && report.files.video) {
       bits.push(t(locale, 'viewerCoverageVideoPlain'));
     }
+    if (!report.redaction.enabled) {
+      bits.push(t(locale, 'viewerCoverageHidingOff'));
+    }
     coverageNote.hidden = bits.length === 0;
     coverageNote.replaceChildren();
     for (const bit of bits) {
@@ -505,6 +512,7 @@ function renderDetail() {
   }
 
   const videoEmpty = document.getElementById('video-empty')!;
+  const videoFrame = document.querySelector('.video-frame');
   if (c.loaded.video) {
     const url = URL.createObjectURL(c.loaded.video);
     mediaUrls.push(url);
@@ -512,11 +520,15 @@ function renderDetail() {
     videoPlayer.hidden = false;
     videoPlayer.src = url;
     videoEmpty.hidden = true;
+    videoFrame?.classList.remove('is-empty');
+    if (videoFrame instanceof HTMLElement) videoFrame.hidden = false;
   } else {
     hasVideo = false;
     videoPlayer.hidden = true;
     videoEmpty.hidden = false;
     videoEmpty.textContent = t(locale, 'viewerNoVideo');
+    videoFrame?.classList.add('is-empty');
+    if (videoFrame instanceof HTMLElement) videoFrame.hidden = true;
   }
   syncHint.textContent = hasVideo
     ? t(locale, 'viewerSyncHint')
@@ -533,9 +545,8 @@ function renderDetail() {
   }
   const curlWarn = document.getElementById('curl-warning');
   if (curlWarn) {
-    const showCurl = Boolean(report.files.har) && !report.redaction.enabled;
-    curlWarn.hidden = !showCurl;
-    curlWarn.textContent = showCurl ? t(locale, 'viewerCopyCurlWarn') : '';
+    curlWarn.hidden = true;
+    curlWarn.textContent = '';
   }
   if (report.steps.length === 0 && gaps.length === 0) {
     stepsEmpty.hidden = false;
@@ -546,7 +557,7 @@ function renderDetail() {
       | { t: number; kind: 'step'; step: (typeof report.steps)[number] }
       | { t: number; kind: 'gap'; text: string };
     const rows: TimelineRow[] = [
-      ...gaps.map((gap) => ({
+      ...gaps.filter((gap) => gap.kind !== 'denied').map((gap) => ({
         t: gap.t,
         kind: 'gap' as const,
         text:
@@ -1056,6 +1067,7 @@ async function ingestFiles(files: File[]) {
   }
   if (messages.length) setLoadError(messages.join(' · '));
   renderAll();
+  void showSavedFileHint();
 }
 
 addBtn.addEventListener('click', () => fileInput.click());
@@ -1256,6 +1268,52 @@ window.addEventListener('beforeunload', () => {
   for (const c of cases) revokeUrls(c.objectUrls);
 });
 
+async function showSavedFileHint() {
+  const hint = document.getElementById('saved-file-hint');
+  const openSaved = document.getElementById('open-saved-file') as HTMLButtonElement | null;
+  const params = new URLSearchParams(location.search);
+  if (params.get('last') !== '1' || cases.length > 0) {
+    if (hint) {
+      hint.hidden = true;
+      hint.textContent = '';
+    }
+    if (openSaved) openSaved.hidden = true;
+    return;
+  }
+  try {
+    const res = (await chrome.runtime.sendMessage({
+      type: 'qr:get-status',
+    })) as {
+      settings: Settings;
+      lastSave?: { filename: string; folder: string } | null;
+    };
+    const last = res.lastSave;
+    if (hint && last) {
+      hint.hidden = false;
+      hint.textContent = t(locale, 'viewerEmptySaved', {
+        file: last.filename,
+        folder: last.folder,
+      });
+    }
+    if (openSaved) openSaved.hidden = false;
+  } catch {
+    if (openSaved) openSaved.hidden = false;
+  }
+}
+
+async function openLastExport() {
+  const row = await loadLastExport();
+  if (!row) {
+    fileInput.click();
+    return;
+  }
+  const bytes = new Uint8Array(row.bytes);
+  const file = new File([bytes], row.filename, {
+    type: row.mime || 'application/zip',
+  });
+  await ingestFiles([file]);
+}
+
 async function boot() {
   try {
     const res = (await chrome.runtime.sendMessage({
@@ -1265,7 +1323,20 @@ async function boot() {
   } catch {
     locale = 'en';
   }
+  const params = new URLSearchParams(location.search);
+  if (params.get('last') === '1') {
+    try {
+      await openLastExport();
+    } catch {
+      /* fall through to the empty state */
+    }
+  }
   renderAll();
+  await showSavedFileHint();
 }
+
+document.getElementById('open-saved-file')?.addEventListener('click', () => {
+  fileInput.click();
+});
 
 void boot();

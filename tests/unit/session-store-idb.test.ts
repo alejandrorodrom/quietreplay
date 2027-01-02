@@ -168,6 +168,7 @@ describe('session store persistence', () => {
     expect(sessionExpired(sample(5, Date.now() - SESSION_TTL_MS - 10))).toBe(
       true,
     );
+    expect(sessionExpired({ ...sample(5), savedAt: 0 })).toBe(true);
     const dropped = await deleteExpiredSessions();
     expect(dropped).toContain(5);
     expect(await loadSession(6)).toBeTruthy();

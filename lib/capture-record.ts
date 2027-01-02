@@ -37,6 +37,42 @@ function dropBodyChars(st: CaptureRecordState, n: number): void {
   if (st.networkBodyChars < 0) st.networkBodyChars = 0;
 }
 
+export function bodyLookupKeys(event: {
+  method?: string;
+  url?: string;
+  t?: number;
+  requestId?: string;
+}): string[] {
+  const keys: string[] = [];
+  if (event.requestId) keys.push(networkBodyKey(undefined, undefined, undefined, event.requestId));
+  keys.push(networkBodyKey(event.method, event.url, event.t));
+  return keys;
+}
+
+export function lookupNetworkBody(
+  bodies: Map<string, StoredBody> | [string, StoredBody][],
+  event: {
+    method?: string;
+    url?: string;
+    t?: number;
+    requestId?: string;
+  },
+): StoredBody | undefined {
+  const keys = bodyLookupKeys(event);
+  if (Array.isArray(bodies)) {
+    for (const key of keys) {
+      const hit = bodies.find(([k]) => k === key)?.[1];
+      if (hit) return hit;
+    }
+    return undefined;
+  }
+  for (const key of keys) {
+    const hit = bodies.get(key);
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
 export function forgetNetworkBody(
   st: CaptureRecordState,
   event: {
@@ -44,16 +80,18 @@ export function forgetNetworkBody(
     method?: string;
     url?: string;
     t?: number;
+    requestId?: string;
     requestBody?: string;
     responseBody?: string;
   },
 ): void {
   if (event.kind !== 'network') return;
-  const key = networkBodyKey(event.method, event.url, event.t);
-  const saved = st.networkBodies.get(key);
+  const key = networkBodyKey(event.method, event.url, event.t, event.requestId);
+  const saved =
+    st.networkBodies.get(key) ?? lookupNetworkBody(st.networkBodies, event);
   if (saved) {
     dropBodyChars(st, networkBodyChars(saved.body));
-    st.networkBodies.delete(key);
+    for (const k of bodyLookupKeys(event)) st.networkBodies.delete(k);
   }
   dropBodyChars(st, networkBodyChars(event.requestBody));
   dropBodyChars(st, networkBodyChars(event.responseBody));
@@ -67,11 +105,16 @@ export function trimBodiesToCap(st: CaptureRecordState): CapKind | null {
   for (const event of st.buffer.snapshot()) {
     if (st.networkBodyChars <= MAX_NETWORK_BODY_CHARS) break;
     if (event.kind !== 'network') continue;
-    const key = networkBodyKey(event.method, event.url, event.t);
-    const saved = st.networkBodies.get(key);
+    const key = networkBodyKey(
+      event.method,
+      event.url,
+      event.t,
+      event.requestId,
+    );
+    const saved = st.networkBodies.get(key) ?? lookupNetworkBody(st.networkBodies, event);
     if (saved) {
       dropBodyChars(st, networkBodyChars(saved.body));
-      st.networkBodies.delete(key);
+      for (const k of bodyLookupKeys(event)) st.networkBodies.delete(k);
     }
     if (event.requestBody) {
       dropBodyChars(st, networkBodyChars(event.requestBody));
@@ -112,11 +155,12 @@ function bufferHasNetwork(
   method: string | undefined,
   url: string | undefined,
   t: number | undefined,
+  requestId?: string,
 ): boolean {
-  const key = networkBodyKey(method, url, t);
+  const keys = new Set(bodyLookupKeys({ method, url, t, requestId }));
   return st.buffer.snapshot().some((event) => {
     if (event.kind !== 'network') return false;
-    return networkBodyKey(event.method, event.url, event.t) === key;
+    return bodyLookupKeys(event).some((key) => keys.has(key));
   });
 }
 
@@ -135,6 +179,7 @@ export function recordCapturedEvent(
     responseBody?: unknown;
     responseEncoding?: unknown;
     size?: unknown;
+    requestId?: unknown;
     pageWorld?: unknown;
   },
   extensionId?: string,
@@ -152,11 +197,12 @@ export function recordCapturedEvent(
     const method = typeof ev.method === 'string' ? ev.method : undefined;
     const url = typeof ev.url === 'string' ? ev.url : undefined;
     const t = typeof ev.t === 'number' ? ev.t : undefined;
-    const key = networkBodyKey(method, url, t);
+    const requestId = typeof ev.requestId === 'string' ? ev.requestId : undefined;
+    const key = networkBodyKey(method, url, t, requestId);
     // A slow body can arrive after later notes. Keep it if the request is
     // still in the buffer, or if the request note has not been stored yet.
     if (
-      !bufferHasNetwork(st, method, url, t) &&
+      !bufferHasNetwork(st, method, url, t, requestId) &&
       st.buffer.size > 0 &&
       typeof t === 'number'
     ) {

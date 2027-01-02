@@ -64,6 +64,8 @@ const SENSITIVE_KEY_ALLOWLIST = new Set([
   'reason_code',
   'keycode',
   'key_code',
+  'tokentype',
+  'token_type',
 ]);
 
 function normalizeKeyName(key: string): string {
@@ -82,6 +84,13 @@ function keyWords(key: string): string[] {
 /** True when a JSON, query or form field name should hide its value. */
 export function isSensitiveKey(key: string): boolean {
   if (!key) return false;
+  const early = normalizeKeyName(key);
+  if (
+    SENSITIVE_KEY_ALLOWLIST.has(early) ||
+    SENSITIVE_KEY_ALLOWLIST.has(early.replace(/_/g, ''))
+  ) {
+    return false;
+  }
   if (SENSITIVE_KEY_RE.test(key)) return true;
   const norm = normalizeKeyName(key);
   if (
@@ -128,6 +137,12 @@ export const PE_PHONE_RE =
 /** Peru DNI next to its label, so a bare 8-digit id is left alone. */
 export const PE_DNI_RE =
   /\b(?:dni|documento(?:\s+de\s+identidad)?)\s*[:#-]?\s*\d{8}\b/gi;
+
+/**
+ * Unlabeled 8-digit DNI. Dates such as 20261126 stay visible because they
+ * start with 19 or 20.
+ */
+export const PE_DNI_BARE_RE = /\b(?!(?:19|20)\d{6})\d{8}\b/g;
 
 export const CARD_CANDIDATE_RE =
   /\b(?:\d[ -]*?){13,19}\b/g;

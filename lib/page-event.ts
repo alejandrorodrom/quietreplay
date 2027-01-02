@@ -131,6 +131,7 @@ export function sanitizePageWorldEvent(
     const method = asString(ev.method, 32);
     const url = asString(ev.url, MAX_STRING);
     if (!method || !url) return null;
+    const requestId = asString(ev.requestId, 80);
     if (kind === 'network-body') {
       const responseBody = asString(ev.responseBody, MAX_STRING);
       if (!responseBody) return null;
@@ -139,6 +140,7 @@ export function sanitizePageWorldEvent(
         t,
         method,
         url,
+        requestId,
         responseBody,
         responseEncoding: ev.responseEncoding === 'base64' ? 'base64' : undefined,
         size: asNumber(ev.size),
@@ -162,6 +164,7 @@ export function sanitizePageWorldEvent(
       responseEncoding: ev.responseEncoding === 'base64' ? 'base64' : undefined,
       size: asNumber(ev.size),
       resourceType,
+      requestId,
       pageWorld: true,
     };
   }

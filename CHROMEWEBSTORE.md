@@ -135,7 +135,7 @@ Paste each justification into Chrome Privacy tab / Edge Privacy → Permission j
 |------------|------|---------------|
 | `activeTab` | permissions | Access the tab the user is viewing when they press Record or use the toolbar action, so QuietReplay can capture that page only after an explicit user action. |
 | `scripting` | permissions | Inject the page helper that records clicks, keys, navigation, console messages, and screenshots while a recording is active. |
-| `storage` | permissions | Save user settings (language, video on/off, redaction options, download folder name) locally in this browser with `chrome.storage.local`. Settings are not synced to a cloud account. |
+| `storage` | permissions | Save user settings (language, video on/off, redaction options, download folder name) locally in this browser with `chrome.storage.local`. Settings are not synced to a cloud account. While a tab is recording, QuietReplay also keeps a recovery copy of the notes in IndexedDB. When hiding is on, that copy is redacted the same way as the ZIP. The copy expires after 24 hours. If the browser restarts, QuietReplay writes the copy as a ZIP in Downloads and then deletes it. |
 | `downloads` | permissions | Write the recording ZIP into the user’s Downloads folder when they press Stop and save, and when they export from the viewer. |
 | `tabCapture` | permissions | Capture the active tab’s media stream so QuietReplay can record a video of the page the user chose to record. Video is on unless the user turns it off. |
 | `offscreen` | permissions | Run the MediaRecorder in an offscreen document so tab video can be encoded reliably while the service worker stays lightweight. |

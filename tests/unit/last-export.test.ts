@@ -1,0 +1,99 @@
+/**
+ * Copyright QuietReplay contributors.
+ * SPDX-License-Identifier: MIT
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  deleteLastExport,
+  loadLastExport,
+  saveLastExport,
+} from '../../lib/last-export';
+
+type Row = { filename: string; mime: string; bytes: ArrayBuffer };
+
+function installFakeIndexedDB() {
+  const data = new Map<string, Row>();
+  const db = {
+    objectStoreNames: { contains: (name: string) => name === 'last' },
+    createObjectStore() {
+      return {};
+    },
+    close() {},
+    transaction() {
+      return {
+        objectStore() {
+          return {
+            put(row: Row, key: string) {
+              data.set(key, row);
+              const req = {
+                result: undefined,
+                onsuccess: null as ((ev?: unknown) => void) | null,
+                onerror: null as ((ev?: unknown) => void) | null,
+              };
+              queueMicrotask(() => req.onsuccess?.());
+              return req;
+            },
+            get(key: string) {
+              const req = {
+                result: data.get(key),
+                onsuccess: null as ((ev?: unknown) => void) | null,
+                onerror: null as ((ev?: unknown) => void) | null,
+              };
+              queueMicrotask(() => req.onsuccess?.());
+              return req;
+            },
+            delete(key: string) {
+              data.delete(key);
+              const req = {
+                result: undefined,
+                onsuccess: null as ((ev?: unknown) => void) | null,
+                onerror: null as ((ev?: unknown) => void) | null,
+              };
+              queueMicrotask(() => req.onsuccess?.());
+              return req;
+            },
+          };
+        },
+      };
+    },
+  };
+  (globalThis as { indexedDB: unknown }).indexedDB = {
+    open() {
+      const req = {
+        result: db,
+        error: null,
+        onupgradeneeded: null as ((ev?: unknown) => void) | null,
+        onsuccess: null as ((ev?: unknown) => void) | null,
+        onerror: null as ((ev?: unknown) => void) | null,
+      };
+      queueMicrotask(() => {
+        req.onupgradeneeded?.();
+        req.onsuccess?.();
+      });
+      return req;
+    },
+  };
+}
+
+beforeEach(() => {
+  installFakeIndexedDB();
+});
+
+afterEach(async () => {
+  await deleteLastExport();
+});
+
+describe('last export store', () => {
+  it('round-trips the just-saved ZIP for the viewer', async () => {
+    const bytes = new TextEncoder().encode('zip-bytes').buffer;
+    await saveLastExport({
+      filename: 'quietreplay-page.zip',
+      mime: 'application/zip',
+      bytes,
+    });
+    const loaded = await loadLastExport();
+    expect(loaded?.filename).toBe('quietreplay-page.zip');
+    await deleteLastExport();
+    expect(await loadLastExport()).toBeUndefined();
+  });
+});

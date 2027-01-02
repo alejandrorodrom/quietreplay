@@ -15,18 +15,23 @@ y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 - Tras guardar, la ventana muestra el nombre del archivo, que está en Descargas, **Abrir en el visor** y **Mostrar en la carpeta**. Si ocultar estaba apagado, pide revisar el archivo antes de compartirlo
 - Si se cerró la pestaña y QuietReplay guardó el archivo, la siguiente visita a la ventana ofrece **Descartar**
-- Los puntos de recuperación en IndexedDB se ocultan igual que el ZIP, caducan al cabo de un día y se borran al reiniciar el navegador
+- Los puntos de recuperación en IndexedDB se ocultan igual que el ZIP y caducan al cabo de un día. Si el navegador se reinicia, las copias que quedan se guardan como ZIP y después se borran
 - `report.json` usa el esquema `quietreplay/v2` e incluye un objeto `coverage` legible por máquina: cuándo empezó y paró la captura, por qué se detuvo, si un límite quitó notas o cuerpos, los intervalos con el puente conectado, el acceso denegado a un sitio y si el video está en el archivo. Los archivos `quietreplay/v1` se siguen abriendo
 - La página de archivos guardados muestra esos huecos en la línea de pasos
 - Mientras se graba, la ventana puede dejar el video fuera del ZIP
 - Si ocultar y el video están activos a la vez, QuietReplay avisa en la ventana, en Ajustes y al guardar
 - La primera vez que grabas, QuietReplay pregunta si quieres ocultar contraseñas y datos privados
 - Después de guardar, QuietReplay dice si el video quedó en el archivo, si ocultar estaba apagado y si la lista de red o Copiar como curl pueden contener secretos
-- Si Chrome reinicia el grabador, las notas se recuperan y el informe dice que la sesión se interrumpió
+- Si Chrome reinicia el grabador, QuietReplay recupera las notas que aún tiene. La ventana dice que puede que falten notas, y el informe indica qué
+- Tras reiniciar el navegador, un ZIP recuperado ofrece **Descartar** en la ventana
+- El visor puede abrir el archivo que se acaba de guardar, o dice su nombre y carpeta si no puede
 
 ### Cambiado
 
 - Al llegar a 8.000 notas se conservan las más recientes. Al llegar al límite de datos de la página se quitan cuerpos antiguos de petición y respuesta y se conservan las notas. La ventana dice qué límite se alcanzó
+- Las copias de recuperación emparejan cuerpos de respuesta tardíos por id de petición, para que ocultar pueda tapar las claves guardadas
+- Las notas de la página viajan como eventos firmados. La página sigue sin ser de confianza para red, consola o errores
+- Navegar a otro sitio queda como un motivo de parada propio
 - El límite de datos de la página cuenta los cuerpos de petición y las respuestas XHR, además de las respuestas fetch
 - El aviso de la página de archivos dice que el filtro de datos privados se aplicó al guardar, y que ocultar no tapa el video
 - Los atajos de teclado dejan el video fuera del ZIP cuando ocultar está activado
@@ -42,6 +47,12 @@ y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ### Corregido
 
+- Con ocultar activado, las copias de recuperación ya no guardan tokens en claro en las claves de IndexedDB
+- Las líneas de consola cubren por completo las credenciales Basic y Bearer
+- La ventana vuelve a avisar de que la lista de red y Copiar como curl pueden incluir secretos si ocultar está apagado, y muestra todos los avisos al guardar
+- Un clic de unos segundos antes de que Chrome reiniciara QuietReplay se conserva si la copia de recuperación aún lo tiene
+- Un ZIP de recuperación se conserva si la descarga falla, y se marca cuando se perdió el video
+- El visor ya no se abre vacío después de **Abrir en el visor**
 - Una página ocupada ya no puede impedir que se escriba el punto de recuperación
 - Una sesión antigua ya no reaparece tras reiniciar el navegador porque se reutilizó el id de la pestaña
 - La página no puede sustituir el canal de captura después del primer saludo. Las notas de la página conservan la marca de no confiables

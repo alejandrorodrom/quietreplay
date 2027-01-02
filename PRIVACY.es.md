@@ -12,7 +12,8 @@ QuietReplay no recoge, no envía y no vende tus datos.
 - La primera vez que grabas, pregunta si quieres ocultar contraseñas y datos privados en el archivo, y poner borrosos los campos en las capturas. Esa opción sigue apagada hasta que la actives. El video es la pantalla tal como la viste. Puedes dejar el video fuera del archivo guardado.
 - Si la grabación llega a un límite de tamaño, QuietReplay conserva las notas más recientes, o quita cuerpos antiguos si ese es el límite alcanzado. El informe guardado dice que ocurrió.
 - Si ocultar está apagado, la lista de red y Copiar como curl pueden contener cabeceras Authorization, cookies y claves de API.
-- Mientras una pestaña graba, QuietReplay guarda una copia de recuperación de las notas en este navegador para restaurarlas si Chrome reinicia el grabador. Esa copia usa el mismo ocultado que el archivo cuando ocultar está activado. Se borra al guardar, descartar o cerrar la grabación, cuando tiene un día, y al arrancar de nuevo el navegador. No se sube.
+- Mientras una pestaña graba, QuietReplay guarda una copia de recuperación de las notas en IndexedDB de este navegador para restaurarlas si Chrome reinicia el grabador. Esa copia usa el mismo ocultado que el archivo cuando ocultar está activado, incluidas las direcciones de petición que emparejan cuerpos de respuesta tardíos. Se borra al guardar, descartar o cerrar la grabación, y cuando tiene un día. Si el navegador arranca de nuevo, QuietReplay primero escribe esa copia como ZIP en Descargas y después borra la copia de recuperación. Si esa descarga falla, la copia se queda hasta el siguiente arranque. No se sube.
+- Las notas de red, de consola y de error vienen de la página. Una página hostil puede falsificar esas notas. Los clics y las teclas se anotan en el puente aislado.
 
 ## Qué no hace
 

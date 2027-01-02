@@ -15,18 +15,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - After a save, the popup shows the file name, that it is in Downloads, **Open in viewer**, and **Show in folder**. If hiding was off, it says to review the file before sharing
 - If the tab closed and QuietReplay saved the file, the next popup visit offers **Discard**
-- Recovery checkpoints in IndexedDB are redacted like the ZIP, expire after a day, and are cleared when the browser restarts
+- Recovery checkpoints in IndexedDB are redacted like the ZIP and expire after a day. If the browser restarts, leftover copies are saved as a ZIP and then deleted
 - `report.json` uses schema `quietreplay/v2` and includes a machine-readable `coverage` object: when capture started and stopped, why it stopped, whether a size cap dropped notes or bodies, bridge intervals, denied site access, and whether the video is in the file. Files named `quietreplay/v1` still open
 - The saved-files page shows those gaps on the step timeline
 - While recording, the popup can leave the video out of the ZIP
 - When hiding and video are both on, QuietReplay warns in the popup, in Settings, and when saving
 - The first time you record, QuietReplay asks whether to hide passwords and private details
 - After a save, QuietReplay says if the video stayed in the file, if hiding was off, and if the network list or Copy as curl may contain secrets
-- If Chrome restarts the recorder, notes are restored and the report says the session was interrupted
+- If Chrome restarts the recorder, QuietReplay restores the notes it still has. The window says some notes may be missing, and the report says what
+- After a browser restart, a recovered ZIP offers **Discard** in the popup
+- The viewer can open the file that was just saved, or tell you its name and folder if it cannot
 
 ### Changed
 
 - Hitting 8,000 notes keeps the latest notes. Hitting the saved-page-data limit drops older request and response bodies and keeps the notes. The popup says which limit was hit
+- Recovery copies key late response bodies by request id, so hiding can cover the stored keys
+- Page notes travel as signed events. The page still cannot be trusted for network, console, or errors
+- Cross-origin navigation is recorded as its own stop reason
 - The saved-page-data limit counts request bodies and XHR response bodies as well as fetch response bodies
 - The saved-files badge says the private-details filter was applied when the file was saved, and that hiding does not cover the video
 - Keyboard shortcuts leave the video out of the ZIP when hiding is on
@@ -42,6 +47,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- With hiding on, recovery copies no longer keep raw tokens in IndexedDB body keys
+- Console lines keep Basic and Bearer credentials fully covered
+- The popup again warns that the network list and Copy as curl can include secrets when hiding is off, and shows every save notice
+- A click from a few seconds before Chrome restarted QuietReplay is kept when the recovery copy still has it
+- A recovery ZIP is kept if the download fails, and is marked when the video was lost
+- The viewer no longer opens as an empty page after **Open in viewer**
 - A busy page can no longer keep the recovery checkpoint from being written
 - An old session no longer comes back after a browser restart because a tab id was reused
 - The page cannot replace the capture channel after the first handshake. Page notes keep the untrusted mark

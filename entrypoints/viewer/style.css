@@ -504,6 +504,15 @@ select {
   place-items: center;
 }
 
+.video-frame.is-empty {
+  background: transparent;
+  color-scheme: inherit;
+}
+
+.video-frame.is-empty .video-empty {
+  color: var(--muted);
+}
+
 #video-player {
   display: block;
   width: 100%;
@@ -602,6 +611,12 @@ select {
   font-style: italic;
   border-left: 3px dashed var(--muted);
   padding-inline-start: 0.7rem;
+}
+
+#coverage-note {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
 }
 
 #coverage-note span {

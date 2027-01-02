@@ -159,7 +159,8 @@ describe('redaction gaps', () => {
     expect(redactUrl(`https://api.test/session/${jwt}/ok`)).not.toContain(jwt);
     expect(isSensitiveHeaderSafe()).toBe(true);
     expect(redactText('cel 987654321 dni 12345678')).toContain('[REDACTED]');
-    expect(redactText('pedido 12345678')).toContain('12345678');
+    expect(redactText('pedido 12345678')).toContain('[REDACTED]');
+    expect(redactText('fecha 20261126')).toContain('20261126');
   });
 
   it('redacts multipart and base64 text bodies', () => {

@@ -4,9 +4,10 @@
  */
 
 /**
- * Injected into ISOLATED world. Receives MAIN events on a MessagePort
+ * Injected into ISOLATED world. Receives HMAC-signed MAIN notes
  * and forwards validated notes to the service worker.
  */
+import { pageEventChannel, verifyPagePayload } from '../lib/page-mac';
 import {
   captureKey,
   describeClickTarget,
@@ -33,10 +34,7 @@ export default defineUnlistedScript(() => {
   if (!cfg?.token) return;
 
   const abort = new AbortController();
-  let mainPort: MessagePort | null = null;
-  let linked = false;
-  const handshakeTarget =
-    location.origin && location.origin !== 'null' ? location.origin : '*';
+  const handshakeKey = cfg.handshakeNonce ?? '';
 
   const send = (event: Record<string, unknown>) => {
     void chrome.runtime.sendMessage({
@@ -45,65 +43,31 @@ export default defineUnlistedScript(() => {
     });
   };
 
-  let offered = false;
-  let portOffered = false;
-  const pingMain = () => {
-    if (linked) return;
-    window.postMessage(
-      { source: 'quietreplay-iso-ready', nonce: cfg.handshakeNonce },
-      handshakeTarget,
+  if (handshakeKey) {
+    document.addEventListener(
+      pageEventChannel(handshakeKey),
+      (ev) => {
+        const detail = (ev as CustomEvent).detail as
+          | { body?: string; mac?: string }
+          | undefined;
+        const body = typeof detail?.body === 'string' ? detail.body : '';
+        const mac = typeof detail?.mac === 'string' ? detail.mac : '';
+        void verifyPagePayload(handshakeKey, body, mac).then((ok) => {
+          if (!ok) return;
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(body) as unknown;
+          } catch {
+            return;
+          }
+          const clean = sanitizePageWorldEvent(parsed);
+          if (!clean) return;
+          send({ ...clean, pageWorld: true });
+        });
+      },
+      { signal: abort.signal },
     );
-  };
-
-  const connectMain = () => {
-    if (linked || offered) {
-      pingMain();
-      return;
-    }
-    offered = true;
-    const channel = new MessageChannel();
-    mainPort = channel.port1;
-    channel.port1.onmessage = (msg) => {
-      linked = true;
-      window.clearInterval(retry);
-      if (msg.data?.kind === 'hello') return;
-      const clean = sanitizePageWorldEvent(msg.data);
-      if (!clean) return;
-      send({ ...clean, pageWorld: true });
-    };
-    // Handshake carries a nonce the page cannot read from the isolated heap.
-    // A hostile page can still observe postMessage; later handshakes are ignored
-    // and every MAIN event stays marked pageWorld.
-    const offer = (ev: MessageEvent) => {
-      if (linked) return;
-      if (ev.source !== window) return;
-      const data = ev.data as { source?: string; nonce?: string } | null;
-      if (!data || data.source !== 'quietreplay-main') return;
-      if (!cfg.handshakeNonce || data.nonce !== cfg.handshakeNonce) return;
-      if (portOffered) return;
-      portOffered = true;
-      ev.stopImmediatePropagation();
-      window.postMessage(
-        {
-          source: 'quietreplay-iso',
-          captureBodies: cfg.captureBodies === true,
-          nonce: cfg.handshakeNonce,
-        },
-        handshakeTarget,
-        [channel.port2],
-      );
-    };
-    window.addEventListener('message', offer, {
-      capture: true,
-      signal: abort.signal,
-    });
-    pingMain();
-  };
-
-  // MAIN is injected first. Retry only until it answers hello.
-  const retry = window.setInterval(connectMain, 50);
-  connectMain();
-  window.setTimeout(() => window.clearInterval(retry), 500);
+  }
 
   document.addEventListener(
     'click',
@@ -167,14 +131,6 @@ export default defineUnlistedScript(() => {
 
   w.__quietreplay_stop_bridge = () => {
     abort.abort();
-    window.clearInterval(retry);
-    try {
-      mainPort?.postMessage({ type: 'stop' });
-      mainPort?.close();
-    } catch {
-      /* ignore */
-    }
-    mainPort = null;
     w.__quietreplay_bridge = false;
     delete w.__quietreplay_stop_bridge;
   };

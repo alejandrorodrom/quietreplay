@@ -63,6 +63,8 @@ export type CapturedEvent =
       size?: number;
       /** `fetch` or `xhr`, matching Chrome's HAR `_resourceType`. */
       resourceType: NetworkResourceType;
+      /** Stable id so late bodies do not depend on the request URL. */
+      requestId?: string;
       pageWorld?: boolean;
     }
   | {

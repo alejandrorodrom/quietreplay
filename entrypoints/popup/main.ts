@@ -19,6 +19,7 @@ const capWarningEl = document.getElementById('cap-warning')!;
 const hidingVideoWarningEl = document.getElementById('hiding-video-warning')!;
 const hidingOffWarningEl = document.getElementById('hiding-off-warning')!;
 const interruptedWarningEl = document.getElementById('interrupted-warning')!;
+const checkpointWarningEl = document.getElementById('checkpoint-warning')!;
 const saveNoticeEl = document.getElementById('save-notice')!;
 const privacyDialog = document.getElementById('privacy-dialog') as HTMLDialogElement;
 const privacyTitle = document.getElementById('privacy-ask-title')!;
@@ -41,6 +42,7 @@ const savedFileEl = document.getElementById('saved-file')!;
 const savedFolderEl = document.getElementById('saved-folder')!;
 const savedHidingEl = document.getElementById('saved-hiding')!;
 const tabClosedSaveEl = document.getElementById('tab-closed-save')!;
+const recoveredSaveEl = document.getElementById('recovered-save')!;
 const openViewerBtn = document.getElementById('open-viewer') as HTMLButtonElement;
 const showFolderBtn = document.getElementById('show-folder') as HTMLButtonElement;
 const discardSaveBtn = document.getElementById(
@@ -54,6 +56,7 @@ type LastSave = {
   downloadId: number | null;
   hidingOff: boolean;
   tabClosed: boolean;
+  recovered?: boolean;
   notices: string[];
 };
 
@@ -70,6 +73,8 @@ type StatusResponse = {
   lastSaveNotice?: string[];
   lastSave?: LastSave | null;
   interrupted?: boolean;
+  checkpointIssue?: 'quota' | 'write' | null;
+  captureBodies?: boolean;
 };
 
 function isRecording(status: TabStatus) {
@@ -83,7 +88,7 @@ function applyLocale(locale: Locale, res: StatusResponse) {
   const lastSave = res.lastSave ?? null;
   const showSaved = !isRecording(status) && Boolean(lastSave);
   const statusKey = showSaved
-    ? 'statusReady'
+    ? 'statusIdle'
     : status === 'armed'
       ? 'statusArmed'
       : status === 'saving'
@@ -91,23 +96,25 @@ function applyLocale(locale: Locale, res: StatusResponse) {
         : status === 'ready'
           ? 'statusReady'
           : 'statusIdle';
-  statusTextEl.textContent = t(locale, statusKey);
-  const introKey = showSaved
-    ? 'introReady'
-    : status === 'armed'
+  statusTextEl.textContent = showSaved ? '' : t(locale, statusKey);
+  statusEl.hidden = showSaved;
+  const introKey =
+    status === 'armed'
       ? 'introArmed'
       : status === 'saving'
         ? 'introSaving'
         : status === 'ready'
           ? 'introReady'
           : 'introIdle';
-  introEl.textContent = t(locale, introKey);
+  introEl.hidden = showSaved;
+  introEl.textContent = showSaved ? '' : t(locale, introKey);
   statusEl.dataset.state = showSaved ? 'ready' : status;
   const recording = isRecording(status);
   toggleBtn.dataset.recording = recording ? 'true' : 'false';
   toggleBtn.textContent = t(locale, recording ? 'stopAndSave' : 'arm');
   toggleBtn.disabled = status === 'saving';
   optionsLink.textContent = t(locale, 'openOptions');
+  viewerLink.hidden = showSaved;
   viewerLabel.textContent = t(locale, 'openViewer');
   filenameLabel.textContent = t(locale, 'zipFilename');
   filenameHint.textContent = t(locale, 'zipFilenameHint');
@@ -154,7 +161,11 @@ function applyLocale(locale: Locale, res: StatusResponse) {
   }
 
   const hidingOffText =
-    showExport && !res.hidingEnabled ? t(locale, 'hidingOffWarn') : '';
+    showExport && !res.hidingEnabled
+      ? res.captureBodies === false
+        ? t(locale, 'hidingOffWarn')
+        : `${t(locale, 'hidingOffWarn')} ${t(locale, 'harPlainWarn')}`
+      : '';
   if (hidingOffWarningEl.textContent !== hidingOffText) {
     hidingOffWarningEl.textContent = hidingOffText;
   }
@@ -163,6 +174,16 @@ function applyLocale(locale: Locale, res: StatusResponse) {
     showExport && res.interrupted ? t(locale, 'interruptedWarn') : '';
   if (interruptedWarningEl.textContent !== interruptedText) {
     interruptedWarningEl.textContent = interruptedText;
+  }
+
+  const checkpointText =
+    showExport && res.checkpointIssue === 'quota'
+      ? t(locale, 'checkpointQuota')
+      : showExport && res.checkpointIssue === 'write'
+        ? t(locale, 'checkpointWrite')
+        : '';
+  if (checkpointWarningEl.textContent !== checkpointText) {
+    checkpointWarningEl.textContent = checkpointText;
   }
 
   savedPanel.hidden = !showSaved;
@@ -174,16 +195,30 @@ function applyLocale(locale: Locale, res: StatusResponse) {
     openViewerBtn.textContent = t(locale, 'openInViewer');
     showFolderBtn.textContent = t(locale, 'showInFolder');
     showFolderBtn.hidden = lastSave.downloadId == null;
-    savedHidingEl.textContent = lastSave.hidingOff
-      ? t(locale, 'saveNoticeHidingOff')
-      : '';
+    const noticeMap: Record<string, string> = {
+      'video-plain': t(locale, 'saveNoticeVideoPlain'),
+      'video-omitted': t(locale, 'saveNoticeVideoOmitted'),
+      'har-plain': t(locale, 'saveNoticeHarPlain'),
+      'hiding-off': t(locale, 'saveNoticeHidingOff'),
+    };
+    const noticeLines = (lastSave.notices ?? [])
+      .map((key) => noticeMap[key])
+      .filter(Boolean);
+    if (lastSave.hidingOff && !noticeLines.includes(t(locale, 'saveNoticeHidingOff'))) {
+      noticeLines.unshift(t(locale, 'saveNoticeHidingOff'));
+    }
+    savedHidingEl.textContent = noticeLines.join(' ');
     tabClosedSaveEl.textContent = lastSave.tabClosed
       ? t(locale, 'tabClosedSaved')
       : '';
-    discardSaveBtn.hidden = !lastSave.tabClosed;
+    recoveredSaveEl.textContent = lastSave.recovered
+      ? t(locale, 'recoveredSaved')
+      : '';
+    discardSaveBtn.hidden = !(lastSave.tabClosed || lastSave.recovered);
     discardSaveBtn.textContent = t(locale, 'discardSave');
     saveNoticeEl.textContent = '';
   } else {
+    recoveredSaveEl.textContent = '';
     const noticeMap: Record<string, string> = {
       'video-plain': t(locale, 'saveNoticeVideoPlain'),
       'video-omitted': t(locale, 'saveNoticeVideoOmitted'),
@@ -195,7 +230,6 @@ function applyLocale(locale: Locale, res: StatusResponse) {
         ? (res.lastSaveNotice ?? [])
             .map((key) => noticeMap[key])
             .filter(Boolean)
-            .slice(0, 1)
             .join(' ')
         : '';
     if (saveNoticeEl.textContent !== saveText) saveNoticeEl.textContent = saveText;
@@ -346,11 +380,11 @@ optionsLink.addEventListener('click', (e) => {
   void chrome.runtime.openOptionsPage();
 });
 
-async function openViewer() {
-  await chrome.runtime.sendMessage({ type: 'qr:clear-save-notice' });
-  void chrome.tabs.create({
-    url: chrome.runtime.getURL('/viewer.html'),
-  });
+async function openViewer(fromSave = false) {
+  const url = fromSave
+    ? chrome.runtime.getURL('/viewer.html?last=1')
+    : chrome.runtime.getURL('/viewer.html');
+  void chrome.tabs.create({ url });
 }
 
 viewerLink.addEventListener('click', (e) => {
@@ -359,7 +393,7 @@ viewerLink.addEventListener('click', (e) => {
 });
 
 openViewerBtn.addEventListener('click', () => {
-  void openViewer();
+  void openViewer(true);
 });
 
 showFolderBtn.addEventListener('click', () => {

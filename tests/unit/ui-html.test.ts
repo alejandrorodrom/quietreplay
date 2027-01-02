@@ -38,6 +38,7 @@ describe('extension pages', () => {
     expect(page).toContain('id="coverage-legend"');
     expect(page).toContain('id="entry-curl-warning"');
     expect(page).toContain('id="steps-list"');
+    expect(page).toContain('id="open-saved-file"');
   });
 });
 

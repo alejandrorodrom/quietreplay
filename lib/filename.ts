@@ -12,8 +12,13 @@ export function sanitizeZipFilename(raw: string): string {
   return name.slice(0, 180);
 }
 
-export function defaultZipFilename(host = 'page'): string {
-  const safeHost = (host || 'page').replace(/[/\\?%*:|"<>]/g, '-') || 'page';
+export function defaultZipFilename(
+  host = 'page',
+  opts?: { hideHost?: boolean },
+): string {
+  const safeHost = opts?.hideHost
+    ? 'page'
+    : (host || 'page').replace(/[/\\?%*:|"<>]/g, '-') || 'page';
   const d = new Date();
   const stamp = [
     d.getFullYear(),

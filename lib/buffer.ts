@@ -63,6 +63,32 @@ export function networkBodyKey(
   method: string | undefined,
   url: string | undefined,
   t: number | undefined,
+  requestId?: string,
 ): string {
+  if (requestId) return `id:${requestId}`;
   return `${method}|${url}|${t}`;
+}
+
+/** Split a legacy `method|url|t` body key. Request-id keys have no URL. */
+export function parseLegacyBodyKey(
+  key: string,
+): { method: string; url: string; t: string } | null {
+  if (key.startsWith('id:')) return null;
+  const first = key.indexOf('|');
+  const last = key.lastIndexOf('|');
+  if (first < 0 || last <= first) return null;
+  return {
+    method: key.slice(0, first),
+    url: key.slice(first + 1, last),
+    t: key.slice(last + 1),
+  };
+}
+
+export function redactBodyStoreKey(
+  key: string,
+  redactUrl: (url: string) => string,
+): string {
+  const parsed = parseLegacyBodyKey(key);
+  if (!parsed) return key;
+  return `${parsed.method}|${redactUrl(parsed.url)}|${parsed.t}`;
 }

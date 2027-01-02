@@ -84,7 +84,14 @@ function isQuotaError(err: unknown): boolean {
 }
 
 function shrinkForQuota(session: PersistedSession): PersistedSession {
+  const hadScreenshots = session.events.some((e) => e.kind === 'screenshot');
   const events = session.events.filter((e) => e.kind !== 'screenshot');
+  const dropped =
+    session.coverage.dropped === 'start'
+      ? 'start'
+      : hadScreenshots
+        ? 'screenshots'
+        : (session.coverage.dropped ?? 'bodies');
   return {
     ...session,
     events,
@@ -93,17 +100,23 @@ function shrinkForQuota(session: PersistedSession): PersistedSession {
     coverage: {
       ...session.coverage,
       truncated: true,
-      dropped: session.coverage.dropped ?? 'bodies',
+      dropped,
       cap: session.coverage.cap ?? 'bodies',
     },
   };
 }
 
+export type SaveSessionResult = {
+  ok: boolean;
+  shrunk: boolean;
+  quota: boolean;
+};
+
 export function sessionExpired(
   session: PersistedSession,
   now = Date.now(),
 ): boolean {
-  if (!session.savedAt) return false;
+  if (!session.savedAt) return true;
   return now - session.savedAt > SESSION_TTL_MS;
 }
 
@@ -118,20 +131,27 @@ async function putSession(session: PersistedSession): Promise<void> {
   }
 }
 
-export async function saveSession(session: PersistedSession): Promise<void> {
+export async function saveSession(
+  session: PersistedSession,
+): Promise<SaveSessionResult> {
   return enqueue(async () => {
     const row = { ...session, savedAt: session.savedAt || Date.now() };
     memory.set(row.tabId, row);
     try {
       await putSession(row);
+      return { ok: true, shrunk: false, quota: false };
     } catch (err) {
-      if (!isQuotaError(err)) return;
+      if (!isQuotaError(err)) {
+        return { ok: false, shrunk: false, quota: false };
+      }
       const shrunk = shrinkForQuota(row);
       memory.set(shrunk.tabId, shrunk);
       try {
         await putSession(shrunk);
+        return { ok: true, shrunk: true, quota: true };
       } catch {
         /* quota still exceeded: keep the in-memory copy */
+        return { ok: false, shrunk: true, quota: true };
       }
     }
   });

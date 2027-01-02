@@ -58,7 +58,7 @@ Record one page at a time. The video belongs to the tab where you last pressed *
 
 While you are recording, **File name** appears. You can change it. If you leave it, that name is used. The field hides again while the file is saving.
 
-If a recording reaches 8,000 notes, QuietReplay keeps the latest notes. If the saved page data reaches its size limit, older request and response bodies are dropped and the notes stay. The window says which limit was hit. The toolbar icon shows **!** until you save.
+If a recording reaches 8,000 notes, QuietReplay keeps the latest notes. If the saved page data reaches its size limit, older request and response bodies are dropped and the notes stay. The window says which limit was hit. The toolbar icon shows **REC!** until you save.
 
 If a video is actually recording, **Include the video** appears before you save. If the video failed, that box stays hidden. Hiding never covers the video. If hiding is on, the box starts unchecked, the help says **Leave this off**, and the window says that hiding does not cover the video.
 
@@ -108,7 +108,7 @@ The folder, the language, and **Hide passwords and private details** are used wh
 | **Language** | Chrome’s language | English or Español, for QuietReplay and for the readable report. |
 | **Save what the page loads** | On | Keeps the data the page sends and receives. Turn it off if the file would be too large. The file still notes that a request happened. |
 | **Record a video** | On | A video of the page, so you can watch it later. |
-| **Hide passwords and private details (beta)** | Off until you choose | Beta. The first time you press **Record**, QuietReplay asks. Choosing starts the recording. Existing installs that already saved a setting are not asked again. Covers passwords and private text in every saved file (including the network list), and blurs fields in screenshots. The video is the screen as you saw it. If this and **Record a video** are both on, Settings says that hiding does not cover the video, and that you choose **Include the video** in the popup when you stop. |
+| **Hide passwords and private details (beta)** | Off until you choose | Beta. The first time you press **Record**, QuietReplay asks. Choosing starts the recording. Existing installs that already saved a setting are not asked again. When it is on, it covers passwords and private text in the ZIP and in the recovery copy (including the network list), and blurs fields in screenshots. The video is the screen as you saw it. If this and **Record a video** are both on, Settings says that hiding does not cover the video, and that you choose **Include the video** in the popup when you stop. |
 | **Folder in Downloads** | `quietreplay` | Files go inside this folder. If you clear it, the name `quietreplay` is used. Slashes are removed. |
 | **More ways to hide** | Empty | Only used when **Hide passwords and private details** is on. It opens by itself if you already saved something here. |
 
@@ -126,7 +126,7 @@ After a successful save, the page says **Settings saved**.
 
 ## What is recorded
 
-The file keeps the notes from **Record** to **Stop and save**. If the session reaches 8,000 notes, QuietReplay keeps recording and keeps the latest notes. If the saved page data reaches its size limit, older request and response bodies are dropped and the notes stay. The window says which limit was hit and, if the start matters, to save now and record again. The report names what was dropped. Closing the tab saves the recording. The next time you open QuietReplay, it says the tab closed and offers **Discard**. If Chrome restarts QuietReplay while a tab is recording, the notes are restored and the report says the session was interrupted, without changing why you stopped. If the tab navigates to another site, QuietReplay saves the recording. If that happens while QuietReplay is asleep, it saves the recovery copy when it wakes; if the tab is already gone, that save is what you get.
+The file keeps the notes from **Record** to **Stop and save**. If the session reaches 8,000 notes, QuietReplay keeps recording and keeps the latest notes. If the saved page data reaches its size limit, older request and response bodies are dropped and the notes stay. The window says which limit was hit and, if the start matters, to save now and record again. The report names what was dropped. Closing the tab saves the recording. The next time you open QuietReplay, it says the tab closed and offers **Discard**. If Chrome restarts QuietReplay while a tab is recording, QuietReplay restores the notes it still has. Some notes may be missing; the report says what, without changing why you stopped. If the tab navigates to another site, QuietReplay saves the recording. If that happens while QuietReplay is asleep, it saves the recovery copy when it wakes; if the tab is already gone, that save is what you get.
 
 The first time you press **Record**, and only if you have never saved this choice, QuietReplay asks whether to hide passwords and private details. After you choose, recording starts. Escape does not skip the question.
 
@@ -136,7 +136,7 @@ The first time you press **Record**, and only if you have never saved this choic
 | Each key you press. In a password box the note is `*`. In other boxes it is the key itself, unless hiding is on, which also uses `*` for letters in text boxes. Shift, Ctrl, Alt, and the Command key alone are skipped. Space is written as Space. | Other tabs (screenshots are beta: keep the recorded tab visible so Chrome does not capture another window) |
 | Each time the page changes address, with the address and the title | Pictures, styles, and other files the browser loads on its own |
 | Errors the page hits | QuietReplay’s own addresses |
-| Messages the page writes for itself (what a developer calls the console) | |
+| Messages the page writes for itself (what a developer calls the console). A hostile page can forge these notes, and the network and error notes too. | |
 | Requests the page makes. A request “did not load” when it failed or the site answered with an error. | |
 | Screenshots when you click, when the page changes, and one when you stop. At most one every 2 seconds. | |
 | A video of that tab, if **Record a video** is on and the recording succeeds | |
@@ -149,7 +149,7 @@ Screenshots blur text fields, text areas, and any **Areas to blur** you listed. 
 
 A recording is saved straight to **Downloads**, inside the folder from Settings (usually `quietreplay`). QuietReplay does not ask where to put it. If Chrome is set to ask where to save every file, Chrome still asks.
 
-The name looks like `quietreplay-20261126-133045-example.com.zip`: the word quietreplay, the date, the time, and the site. Characters that cannot be in a file name are replaced. `.zip` is added if you omit it. The name is shortened if it is very long.
+The name looks like `quietreplay-20261126-133045-example.com.zip`: the word quietreplay, the date, the time, and the site. When hiding is on, the site is left out and the name ends in `page`. Characters that cannot be in a file name are replaced. `.zip` is added if you omit it. The name is shortened if it is very long.
 
 Open the ZIP and you find:
 

@@ -44,16 +44,22 @@ export const en = {
   showInFolder: 'Show in folder',
   tabClosedSaved:
     'The tab closed, so QuietReplay saved the recording.',
+  recoveredSaved:
+    'Recovered recording saved. You can discard the file if you do not need it.',
   discardSave: 'Discard',
+  checkpointQuota:
+    'QuietReplay could not keep the full recovery copy. Recording continues. Save now if this session matters.',
+  checkpointWrite:
+    'QuietReplay could not write the recovery copy. Recording continues. Save now if this session matters.',
   privacyAskTitle: 'Hide passwords and private details?',
   privacyAskBody:
-    'The saved file can include clicks, keys, screenshots, page messages, the network list, and an optional video. QuietReplay can cover passwords, emails, and other private text. The video is still the screen as you saw it. You can change this later in Settings.',
+    'The saved file can include clicks, keys, screenshots, page messages, the network list, and a video, which is on unless you turn it off. QuietReplay can cover passwords, emails, and other private text. The video is still the screen as you saw it. You can change this later in Settings.',
   privacyAskHide: 'Hide them and record',
   privacyAskKeep: 'Leave them visible and record',
   privacyAskNeedChoice:
     'Choose Hide them or Leave them visible to start recording.',
   interruptedWarn:
-    'Chrome restarted QuietReplay while this tab was recording. Notes were restored. The report says what may be missing.',
+    'Chrome restarted QuietReplay. Some notes may be missing; the report says what.',
   includeVideo: 'Include the video',
   includeVideoHint:
     'The video is never covered by hiding. Leave this off if the file will be shared.',
@@ -77,7 +83,7 @@ export const en = {
   videoEnabledHint: 'A video of the page, so you can watch it later.',
   obfuscationEnabled: 'Hide passwords and private details (beta)',
   obfuscationHint:
-    'Beta. Off until you choose. When on, QuietReplay covers passwords and private text in every file it writes (including the network list), and blurs fields in screenshots. The video is still the screen as you saw it.',
+    'Beta. Off until you choose. When on, QuietReplay covers passwords and private text in the ZIP and in the recovery copy (including the network list), and blurs fields in screenshots. The video is still the screen as you saw it.',
   screenshotsBetaHint:
     'Screenshots (beta): Chrome captures the window that is in front. Keep the tab you are recording visible, or a screenshot may show another page.',
   downloadSubfolder: 'Folder in Downloads',
@@ -103,6 +109,7 @@ export const en = {
   reportCoverageStopUser: 'you pressed Stop and save',
   reportCoverageStopTab: 'the tab was closed',
   reportCoverageStopInterrupted: 'Chrome restarted QuietReplay during the recording',
+  reportCoverageStopNavigated: 'the tab opened another site',
   reportCoverageNetwork:
     'Network notes are only the fetch and XHR calls the page made. They are not a full browser list.',
   reportCoverageNetworkOff: 'Page request bodies were not saved.',
@@ -122,7 +129,9 @@ export const en = {
   reportCoverageHarPlain:
     'The network list and Copy as curl may include Authorization, cookies, and API keys in clear text.',
   reportCoveragePageWorld:
-    'Network, console, and error notes come from the page.',
+    'Network, console, and error notes come from the page. A hostile page can forge those notes.',
+  reportCoverageLostTail:
+    'Up to 1.5 seconds of notes after the last recovery copy may be missing.',
   reportCoverageDenied: 'Site access was denied for: {origins}.',
   reportCoverageHidingOn:
     'The private-details filter was applied when this was saved.',
@@ -148,6 +157,9 @@ export const en = {
   viewerAddCases: 'Open files',
   viewerCases: 'Recordings',
   viewerEmpty: 'No recording open yet.',
+  viewerEmptySaved:
+    'The last save is {file}, in Downloads/{folder}. QuietReplay cannot read Downloads by itself.',
+  viewerOpenFile: 'Open file',
   viewerSelectCase: 'Or drop a file here.',
   viewerRename: 'Rename',
   viewerCloseCase: 'Close',
@@ -191,7 +203,7 @@ export const en = {
   viewerCoverageBridge:
     'QuietReplay was not watching the page notes for {duration}s.',
   viewerCoverageDenied:
-    'Site access was denied for {origin}.',
+    'Site access was denied for {origin}',
   viewerCoverageDeniedTimed:
     'Site access was denied for {origin} ({duration}s).',
   viewerCoverageVideoPlain:
@@ -203,6 +215,8 @@ export const en = {
   viewerCoverageVideoLost:
     'The video could not be recovered after QuietReplay restarted.',
   viewerGapPrefix: 'Gap: ',
+  viewerCoverageHidingOff:
+    'Hiding was off. Passwords, emails, and other private text may be readable.',
   viewerCoverageHarPlain:
     'The network list and Copy as curl may include Authorization, cookies, and API keys.',
   viewerCoverageLegend: 'Gaps on this timeline',

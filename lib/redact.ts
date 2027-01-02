@@ -15,6 +15,7 @@ import {
   isSensitiveKey,
   JWT_RE,
   luhnValid,
+  PE_DNI_BARE_RE,
   PE_DNI_RE,
   PE_PHONE_RE,
   PEM_RE,
@@ -78,6 +79,7 @@ export function redactText(
   t = t.replace(PHONE_RE, REDACTED);
   t = t.replace(PE_PHONE_RE, REDACTED);
   t = t.replace(PE_DNI_RE, REDACTED);
+  t = t.replace(PE_DNI_BARE_RE, REDACTED);
   t = t.replace(IPV4_RE, REDACTED);
   t = t.replace(IPV6_RE, REDACTED);
   t = redactHighEntropyTokens(t);
@@ -203,17 +205,46 @@ function looksLikeXml(raw: string, mime: string): boolean {
   return trimmed.startsWith('<') && trimmed.includes('>');
 }
 
-function redactXml(raw: string, customRules: CustomRedactionRule[]): string {
-  return raw.replace(
-    /<([A-Za-z_][\w:.-]*)(\s[^>]*)?>([^<]*)<\/\1>/g,
-    (_full, tag: string, attrs: string | undefined, inner: string) => {
-      const local = tag.includes(':') ? tag.slice(tag.indexOf(':') + 1) : tag;
-      if (isSensitiveKey(local) || isSensitiveKey(tag)) {
-        return `<${tag}${attrs ?? ''}>${REDACTED}</${tag}>`;
-      }
-      return `<${tag}${attrs ?? ''}>${redactText(inner, customRules)}</${tag}>`;
+function redactXmlAttrs(attrs: string, customRules: CustomRedactionRule[]): string {
+  return attrs.replace(
+    /([A-Za-z_:][\w:.-]*)\s*=\s*("([^"]*)"|'([^']*)')/g,
+    (full, name: string, quoted: string, dq: string | undefined, sq: string | undefined) => {
+      const local = name.includes(':') ? name.slice(name.indexOf(':') + 1) : name;
+      const value = dq ?? sq ?? '';
+      const hide = isSensitiveKey(local) || isSensitiveKey(name);
+      const next = hide ? REDACTED : redactText(value, customRules);
+      const quote = quoted.startsWith("'") ? "'" : '"';
+      return `${name}=${quote}${next}${quote}`;
     },
   );
+}
+
+function redactXml(raw: string, customRules: CustomRedactionRule[]): string {
+  let out = raw.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_full, inner: string) => {
+    return `<![CDATA[${redactText(inner, customRules)}]]>`;
+  });
+  out = out.replace(
+    /<([A-Za-z_][\w:.-]*)(\s[^>]*)>/g,
+    (full, tag: string, attrs: string) => {
+      if (full.startsWith('</') || full.startsWith('<!')) return full;
+      return `<${tag}${redactXmlAttrs(attrs, customRules)}>`;
+    },
+  );
+  let prev = '';
+  while (prev !== out) {
+    prev = out;
+    out = out.replace(
+      /<([A-Za-z_][\w:.-]*)(\s[^>]*)?>([^<]*)<\/\1>/g,
+      (_full, tag: string, attrs: string | undefined, inner: string) => {
+        const local = tag.includes(':') ? tag.slice(tag.indexOf(':') + 1) : tag;
+        if (isSensitiveKey(local) || isSensitiveKey(tag)) {
+          return `<${tag}${attrs ?? ''}>${REDACTED}</${tag}>`;
+        }
+        return `<${tag}${attrs ?? ''}>${redactText(inner, customRules)}</${tag}>`;
+      },
+    );
+  }
+  return out;
 }
 
 function looksLikeForm(raw: string): boolean {
@@ -238,7 +269,7 @@ export function redactParamString(
     const decoded = decodeURIComponentSafe(v);
     const hide =
       isSensitiveKey(k) || isSensitiveKey(decodeURIComponentSafe(k));
-    out.append(k, hide ? REDACTED : redactText(decoded, customRules));
+    out.append(k, hide ? REDACTED : redactNestedValue(decoded, customRules));
   }
   return decodeRedacted(out.toString());
 }
@@ -314,7 +345,7 @@ const QUOTED_PAIR_RE = /"([^"]+)"\s*:\s*"([^"]*)"/g;
 const BARE_PAIR_RE =
   /(^|[^A-Za-z0-9_])([A-Za-z][A-Za-z0-9_.-]*)=([^\s&"'<>]+)/g;
 const COLON_PAIR_RE =
-  /(^|[^A-Za-z0-9_])([A-Za-z][A-Za-z0-9_.-]*):\s*([^\s"'<>]+)/g;
+  /(^|[^A-Za-z0-9_])([A-Za-z][A-Za-z0-9_.-]*):\s*((?:(?:Basic|Bearer)\s+)?[^\s"'<>]+)/gi;
 
 /** Redact console args, stacks and failed-request lines. */
 export function redactConsoleArg(
@@ -323,6 +354,8 @@ export function redactConsoleArg(
 ): string {
   if (!input) return input;
   let t = input;
+  t = t.replace(BEARER_RE, `Bearer ${REDACTED}`);
+  t = t.replace(BASIC_AUTH_RE, `Basic ${REDACTED}`);
   const trimmed = t.trim();
   if (
     (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
@@ -361,6 +394,20 @@ function decodeURIComponentSafe(value: string): string {
   }
 }
 
+function redactNestedValue(
+  value: string,
+  customRules: CustomRedactionRule[],
+): string {
+  if (/^https?:\/\//i.test(value) || (value.includes('?') && value.includes('='))) {
+    return redactUrl(value, customRules);
+  }
+  if (/%[0-9A-Fa-f]{2}/.test(value)) {
+    const decoded = decodeURIComponentSafe(value);
+    if (decoded !== value) return redactNestedValue(decoded, customRules);
+  }
+  return redactText(value, customRules);
+}
+
 export function redactUrl(
   url: string,
   customRules: CustomRedactionRule[] = [],
@@ -375,7 +422,7 @@ export function redactUrl(
         isSensitiveKey(key) || isSensitiveKey(decodeURIComponentSafe(key));
       u.searchParams.append(
         key,
-        hide ? REDACTED : redactText(decoded, customRules),
+        hide ? REDACTED : redactNestedValue(decoded, customRules),
       );
     }
     if (u.password) u.password = REDACTED;

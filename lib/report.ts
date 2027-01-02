@@ -253,7 +253,9 @@ function buildMarkdown(
         ? t(locale, 'reportCoverageStopTab')
         : report.coverage.stopReason === 'interrupted'
           ? t(locale, 'reportCoverageStopInterrupted')
-          : t(locale, 'reportCoverageStopUser');
+          : report.coverage.stopReason === 'navigated'
+            ? t(locale, 'reportCoverageStopNavigated')
+            : t(locale, 'reportCoverageStopUser');
     lines.push(`- ${t(locale, 'reportCoverageStop', { reason: stopReason })}`);
     if (
       report.coverage.interrupted &&
@@ -272,6 +274,9 @@ function buildMarkdown(
     );
     if (report.coverage.videoLost) {
       lines.push(`- ${t(locale, 'reportCoverageVideoLost')}`);
+    }
+    if (report.coverage.lostTailMs) {
+      lines.push(`- ${t(locale, 'reportCoverageLostTail')}`);
     }
     if (report.coverage.deniedOrigins.length) {
       lines.push(

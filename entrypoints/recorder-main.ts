@@ -5,7 +5,7 @@
 
 /**
  * Injected into page MAIN world. Patches console, errors, fetch, XHR, history.
- * Talks to the ISOLATED bridge through a MessagePort handshake.
+ * Talks to the ISOLATED bridge with HMAC-signed CustomEvents.
  */
 import { arrayBufferToBase64 } from '../lib/binary';
 import {
@@ -15,6 +15,7 @@ import {
   sourceLabel,
 } from '../lib/console-line';
 import { clipConsoleArg } from '../lib/page-event';
+import { pageEventChannel, signPagePayload } from '../lib/page-mac';
 
 export default defineUnlistedScript(() => {
   const w = window as Window & {
@@ -25,85 +26,51 @@ export default defineUnlistedScript(() => {
   if (w.__quietreplay_main) return;
 
   let stopped = false;
-  let port: MessagePort | null = null;
+  let ready = false;
   let captureStarted = false;
   let captureBodies = false;
+  let handshakeKey = '';
   const abort = new AbortController();
   const pending: Record<string, unknown>[] = [];
   const MAX_PENDING = 500;
-  const handshakeNonce =
-    (window as unknown as { __quietreplay_hs?: string }).__quietreplay_hs ?? '';
-  try {
-    delete (window as unknown as { __quietreplay_hs?: string }).__quietreplay_hs;
-  } catch {
-    /* ignore */
-  }
 
   const emit = (payload: Record<string, unknown>) => {
     if (stopped) return;
-    if (!port) {
+    if (!ready || !handshakeKey) {
       if (pending.length >= MAX_PENDING) pending.shift();
       pending.push(payload);
       return;
     }
-    port.postMessage(payload);
+    const body = JSON.stringify(payload);
+    void signPagePayload(handshakeKey, body).then((mac) => {
+      if (stopped) return;
+      document.dispatchEvent(
+        new CustomEvent(pageEventChannel(handshakeKey), {
+          detail: { body, mac },
+        }),
+      );
+    });
   };
 
-  const onHandshake = (ev: MessageEvent) => {
-    if (ev.source !== window) return;
-    if (
-      ev.origin &&
-      ev.origin !== 'null' &&
-      location.origin &&
-      location.origin !== 'null' &&
-      ev.origin !== location.origin
-    ) {
-      return;
-    }
-    const data = ev.data as {
-      source?: string;
-      captureBodies?: boolean;
-      nonce?: string;
-    } | null;
-    if (!data) return;
-    if (data.source === 'quietreplay-iso-ready') {
-      if (port) return;
-      if (!handshakeNonce || data.nonce !== handshakeNonce) return;
-      window.postMessage(
-        { source: 'quietreplay-main', nonce: handshakeNonce },
-        location.origin && location.origin !== 'null' ? location.origin : '*',
-      );
-      return;
-    }
-    if (data.source !== 'quietreplay-iso') return;
-    if (!handshakeNonce || data.nonce !== handshakeNonce) return;
-    const next = ev.ports[0];
-    if (!next) return;
-    if (port) return;
-    ev.stopImmediatePropagation();
-    port = next;
-    captureBodies = data.captureBodies === true;
-    next.onmessage = (msg) => {
-      if (msg.data?.type === 'stop') w.__quietreplay_stop_main?.();
-    };
-    next.postMessage({ kind: 'hello' });
+  const boot = (key: string, bodies: boolean) => {
+    if (ready || !key) return;
+    handshakeKey = key;
+    captureBodies = bodies === true;
+    ready = true;
     if (!captureStarted) {
       captureStarted = true;
       startCapture();
     }
-    for (const item of pending) next.postMessage(item);
-    pending.length = 0;
+    const queued = pending.splice(0, pending.length);
+    for (const item of queued) emit(item);
   };
-  window.addEventListener('message', onHandshake, {
-    capture: true,
-    signal: abort.signal,
+
+  Object.defineProperty(window, '__quietreplay_boot', {
+    value: boot,
+    configurable: true,
+    enumerable: false,
+    writable: false,
   });
-  if (handshakeNonce) {
-    window.postMessage(
-      { source: 'quietreplay-main', nonce: handshakeNonce },
-      location.origin && location.origin !== 'null' ? location.origin : '*',
-    );
-  }
 
   const serializeArg = (arg: unknown): string => {
     try {
@@ -366,6 +333,7 @@ export default defineUnlistedScript(() => {
   const origFetch = window.fetch;
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const started = Date.now();
+    const requestId = crypto.randomUUID();
     const callStack = new Error().stack;
     const method =
       init?.method ||
@@ -402,6 +370,7 @@ export default defineUnlistedScript(() => {
         t: started,
         method,
         url,
+        requestId,
         status: res.status,
         statusText: res.statusText || '',
         durationMs,
@@ -427,6 +396,7 @@ export default defineUnlistedScript(() => {
               t: started,
               url,
               method,
+              requestId,
               responseBody: body.responseBody,
               responseEncoding: body.responseEncoding,
               size: body.size,
@@ -442,6 +412,7 @@ export default defineUnlistedScript(() => {
         t: started,
         method,
         url,
+        requestId,
         status: 0,
         statusText: '',
         durationMs: Date.now() - started,
@@ -494,11 +465,13 @@ export default defineUnlistedScript(() => {
         url: string;
         headers: Record<string, string>;
         started: number;
+        requestId?: string;
         requestBody?: string;
       };
     };
     if (xhr.__qr) {
       xhr.__qr.started = Date.now();
+      xhr.__qr.requestId = crypto.randomUUID();
       const callStack = new Error().stack;
       let aborted = false;
       xhr.addEventListener('abort', () => {
@@ -566,6 +539,7 @@ export default defineUnlistedScript(() => {
             t: started,
             method: xhr.__qr!.method,
             url: xhr.__qr!.url,
+            requestId: xhr.__qr!.requestId,
             status: xhr.status,
             statusText: xhr.statusText || '',
             durationMs: Date.now() - started,
@@ -633,11 +607,11 @@ export default defineUnlistedScript(() => {
     stopped = true;
     abort.abort();
     try {
-      port?.close();
+      delete (window as unknown as { __quietreplay_boot?: unknown })
+        .__quietreplay_boot;
     } catch {
       /* ignore */
     }
-    port = null;
     for (const level of consoleLevels) {
       console[level] = originalConsole[level];
     }

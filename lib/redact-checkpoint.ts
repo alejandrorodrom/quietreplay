@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+import { redactBodyStoreKey } from './buffer';
 import { maybeMaskKey } from './describe-target';
 import {
   maybeRedactBody,
@@ -135,7 +136,11 @@ export function redactSessionForStore(
     ...session,
     events: session.events.map((event) => redactCapturedEvent(event, settings)),
     bodies: session.bodies.map(([key, body]) => [
-      key,
+      settings.obfuscationEnabled
+        ? redactBodyStoreKey(key, (url) =>
+            maybeRedactUrl(true, url, settings.customRedactionRules),
+          )
+        : key,
       redactBodyRow(body, settings),
     ]),
   };

@@ -106,9 +106,9 @@
       "properties": {
         "startedAt": { "type": "string" },
         "stoppedAt": { "type": "string" },
-        "stopReason": { "enum": ["user", "tab-closed", "interrupted"] },
+        "stopReason": { "enum": ["user", "tab-closed", "interrupted", "navigated"] },
         "truncated": { "type": "boolean" },
-        "dropped": { "enum": ["start", "bodies", null] },
+        "dropped": { "enum": ["start", "bodies", "screenshots", null] },
         "cap": { "enum": ["events", "bodies", null] },
         "bridge": {
           "type": "array",
@@ -129,7 +129,8 @@
         "interrupted": { "type": "boolean" },
         "interruptedAt": { "type": ["string", "null"] },
         "videoLost": { "type": "boolean" },
-        "pageWorldUntrusted": { "type": "boolean" }
+        "pageWorldUntrusted": { "type": "boolean" },
+        "lostTailMs": { "type": "number" }
       },
       "additionalProperties": false
     }

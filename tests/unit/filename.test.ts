@@ -26,6 +26,12 @@ describe('filename helpers', () => {
     );
   });
 
+  it('omits the host when hiding is on', () => {
+    expect(defaultZipFilename('secret.example', { hideHost: true })).toMatch(
+      /^quietreplay-\d{8}-\d{6}-page\.zip$/,
+    );
+  });
+
   it('parses host from url', () => {
     expect(hostFromUrl('https://app.example.com/x')).toBe('app.example.com');
   });

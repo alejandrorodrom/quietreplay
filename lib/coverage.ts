@@ -4,11 +4,11 @@
  */
 
 /** Why a recording ended. Caps no longer stop capture. */
-export type StopReason = 'user' | 'tab-closed' | 'interrupted';
+export type StopReason = 'user' | 'tab-closed' | 'interrupted' | 'navigated';
 
 export type CapKind = 'events' | 'bodies';
 
-export type DroppedKind = 'start' | 'bodies' | null;
+export type DroppedKind = 'start' | 'bodies' | 'screenshots' | null;
 
 export type CoverageInterval = {
   from: string;
@@ -42,6 +42,8 @@ export type ReportCoverage = {
   videoLost: boolean;
   /** Network, console and page errors come from the page and can be forged. */
   pageWorldUntrusted: true;
+  /** Milliseconds of notes that may be missing after a checkpoint restore. */
+  lostTailMs?: number;
 };
 
 export type CoverageDraft = {
@@ -55,6 +57,7 @@ export type CoverageDraft = {
   interrupted: boolean;
   videoLost: boolean;
   interruptedAt: number | null;
+  lostTailMs: number;
 };
 
 export function newCoverageDraft(
@@ -72,7 +75,15 @@ export function newCoverageDraft(
     interrupted: false,
     videoLost: false,
     interruptedAt: null,
+    lostTailMs: 0,
   };
+}
+
+export const CHECKPOINT_TAIL_MS = 1500;
+
+export function markCheckpointTail(draft: CoverageDraft, ms = CHECKPOINT_TAIL_MS): void {
+  draft.truncated = true;
+  draft.lostTailMs = Math.max(draft.lostTailMs ?? 0, ms);
 }
 
 export function markBridgeAttached(draft: CoverageDraft, at: number): void {
@@ -148,6 +159,7 @@ export function serializeCoverage(
         : null,
     videoLost: Boolean(draft.videoLost) && !opts.videoIncluded,
     pageWorldUntrusted: true,
+    lostTailMs: draft.lostTailMs ? draft.lostTailMs : undefined,
   };
 }
 
@@ -194,7 +206,7 @@ export function coverageGaps(
   }
   for (const origin of coverage.deniedOrigins) {
     gaps.push({
-      t: 0,
+      t: Math.max(0, started - base),
       durationMs: null,
       kind: 'denied',
       origin: originLabel(origin),

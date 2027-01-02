@@ -188,7 +188,9 @@ export async function buildZipBlob(
     String(d.getMinutes()).padStart(2, '0'),
     String(d.getSeconds()).padStart(2, '0'),
   ].join('');
-  const filename = `quietreplay-${stamp}-${host}.zip`;
+  const filename = obfuscate
+    ? `quietreplay-${stamp}-page.zip`
+    : `quietreplay-${stamp}-${host}.zip`;
   return { blob, filename };
 }
 

@@ -125,7 +125,8 @@ form {
 
 #interrupted-warning.notice,
 #save-notice.notice,
-#tab-closed-save.notice {
+#tab-closed-save.notice,
+#recovered-save.notice {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 8%, var(--bg));
   color: var(--fg);
@@ -360,13 +361,12 @@ button#toggle[data-recording="true"] {
 }
 
 .saved-actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem;
 }
 
 .saved-actions button,
-#discard-save,
 #open-viewer,
 #show-folder {
   background: transparent;
@@ -375,6 +375,17 @@ button#toggle[data-recording="true"] {
   font-weight: 600;
 }
 
-#discard-save[hidden] {
+#discard-save {
+  justify-self: start;
+  min-block-size: 2.25rem;
+  padding: 0.25rem 0.15rem;
+  background: transparent;
+  color: var(--muted);
+  border: 1.5px solid var(--muted);
+  font-weight: 500;
+}
+
+#discard-save[hidden],
+#viewer[hidden] {
   display: none;
 }
