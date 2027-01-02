@@ -220,6 +220,15 @@ function formatGapSeconds(ms: number): string {
   return (ms / 1000).toFixed(1);
 }
 
+function formatReportWhen(iso: string, locale: Locale): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return new Intl.DateTimeFormat(locale === 'es' ? 'es' : 'en', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(d);
+}
+
 function buildMarkdown(
   report: ReportJson,
   locale: Locale,
@@ -229,14 +238,14 @@ function buildMarkdown(
   const lines: string[] = [];
   lines.push(`# ${t(locale, 'reportTitle')}: ${report.page.url}`);
   lines.push('');
-  lines.push(`${report.createdAt}`);
+  lines.push(`${formatReportWhen(report.createdAt, locale)}`);
   lines.push('');
   if (report.coverage) {
     lines.push(`## ${t(locale, 'reportCoverage')}`);
     lines.push(
       `- ${t(locale, 'reportCoverageWindow', {
-        from: report.coverage.startedAt,
-        to: report.coverage.stoppedAt,
+        from: formatReportWhen(report.coverage.startedAt, locale),
+        to: formatReportWhen(report.coverage.stoppedAt, locale),
       })}`,
     );
     const stopReason =
@@ -246,6 +255,12 @@ function buildMarkdown(
           ? t(locale, 'reportCoverageStopInterrupted')
           : t(locale, 'reportCoverageStopUser');
     lines.push(`- ${t(locale, 'reportCoverageStop', { reason: stopReason })}`);
+    if (
+      report.coverage.interrupted &&
+      report.coverage.stopReason !== 'interrupted'
+    ) {
+      lines.push(`- ${t(locale, 'reportCoverageInterrupted')}`);
+    }
     lines.push(
       `- ${
         report.coverage.truncated
@@ -255,9 +270,6 @@ function buildMarkdown(
           : t(locale, 'reportCoverageComplete')
       }`,
     );
-    if (report.coverage.interrupted) {
-      lines.push(`- ${t(locale, 'reportCoverageInterrupted')}`);
-    }
     if (report.coverage.videoLost) {
       lines.push(`- ${t(locale, 'reportCoverageVideoLost')}`);
     }
@@ -275,7 +287,7 @@ function buildMarkdown(
       lines.push(
         `- ${t(locale, 'reportCoverageBridgeGap', {
           from: formatGapSeconds(gap.t),
-          duration: formatGapSeconds(gap.durationMs),
+          duration: formatGapSeconds(gap.durationMs ?? 0),
         })}`,
       );
     }

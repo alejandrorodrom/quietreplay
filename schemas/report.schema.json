@@ -127,6 +127,7 @@
         "videoRedacted": { "type": "boolean" },
         "hidingEnabled": { "type": "boolean" },
         "interrupted": { "type": "boolean" },
+        "interruptedAt": { "type": ["string", "null"] },
         "videoLost": { "type": "boolean" },
         "pageWorldUntrusted": { "type": "boolean" }
       },

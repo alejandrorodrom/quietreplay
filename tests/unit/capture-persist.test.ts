@@ -62,6 +62,7 @@ function sampleSession(tabId: number): PersistedSession {
     networkBodyChars: 0,
     interrupted: false,
     videoWanted: true,
+    savedAt: Date.now(),
   };
 }
 
@@ -352,18 +353,20 @@ describe('save options extras', () => {
 describe('coverage extras', () => {
   it('lists interrupted and video-lost gaps and falls back on a bad start', () => {
     const draft = newCoverageDraft(0, true);
-    markInterrupted(draft);
+    markInterrupted(draft, 800);
     markVideoLost(draft);
     const coverage = serializeCoverage(draft, {
       stoppedAt: 2_000,
-      stopReason: 'interrupted',
+      stopReason: 'user',
       videoIncluded: false,
       hidingEnabled: false,
     });
     const gaps = coverageGaps(coverage, coverage.startedAt);
-    expect(gaps.some((g) => g.kind === 'interrupted' && g.durationMs === 2_000)).toBe(
-      true,
-    );
+    const interrupted = gaps.find((g) => g.kind === 'interrupted');
+    expect(interrupted?.durationMs).toBeNull();
+    expect(interrupted?.t).toBe(800);
+    expect(coverage.stopReason).toBe('user');
+    expect(coverage.interruptedAt).toBe(new Date(800).toISOString());
     expect(gaps.some((g) => g.kind === 'video-lost')).toBe(true);
     expect(coverageBaseMs({ startedAt: 'nope' }, 9)).toBe(9);
     expect(coverageBaseMs(undefined, 3)).toBe(3);

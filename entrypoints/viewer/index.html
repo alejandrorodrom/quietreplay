@@ -110,7 +110,6 @@
           <div class="detail-tools">
             <p id="redaction-badge" class="badge" hidden></p>
             <p id="coverage-note" class="notice" hidden></p>
-            <p id="coverage-legend" class="hint" hidden></p>
             <p id="curl-warning" class="notice" hidden></p>
             <p id="sync-clock" class="sync-clock" aria-live="polite">
               <span id="sync-clock-label" class="visually-hidden"
@@ -141,6 +140,7 @@
           <aside class="stage-side" aria-labelledby="steps-heading">
             <p id="sync-hint" class="hint sync-hint"></p>
             <h3 id="steps-heading">What you did</h3>
+            <p id="coverage-legend" class="hint" hidden></p>
             <div class="side-panel sync-scroll">
               <ol id="steps-list" class="timeline sync-list"></ol>
               <p id="steps-empty" class="hint" hidden></p>
@@ -234,6 +234,7 @@
               </button>
               <span class="tip" role="status"></span>
             </span>
+            <p id="entry-curl-warning" class="notice" hidden></p>
           </div>
           <div class="entry-dialog-tail">
             <button type="button" class="btn" id="entry-dialog-seek" hidden>

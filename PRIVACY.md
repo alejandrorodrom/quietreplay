@@ -12,6 +12,7 @@ QuietReplay does not collect, send, or sell your data.
 - The first time you record, it asks whether to hide passwords and private text in the saved file, and blur fields in screenshots. That option stays off until you turn it on. The video is the screen as you saw it. You can leave the video out of the saved file.
 - If a recording hits a size limit, QuietReplay keeps the latest notes, or drops older request bodies when that is the limit that was hit. The saved report says that this happened.
 - If hiding is off, the saved network list and Copy as curl may contain Authorization headers, cookies, and API keys.
+- While a tab is recording, QuietReplay keeps a recovery copy of the notes in this browser so they can be restored if Chrome restarts the recorder. That copy uses the same hiding as the saved file when hiding is on. It is deleted when you save, discard, or close the recording, when it is a day old, and when the browser starts again. It is not uploaded.
 
 ## What it does not do
 

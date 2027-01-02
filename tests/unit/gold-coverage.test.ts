@@ -412,7 +412,7 @@ describe('zip/har/report extras for gold coverage', () => {
               to: '2027-01-01T00:01:00.000Z',
             },
           ],
-          deniedOrigins: ['https://denied.test/*'],
+          deniedOrigins: ['https://denied.test'],
           network: 'off',
           videoIncluded: false,
           videoRedacted: false,
@@ -425,7 +425,7 @@ describe('zip/har/report extras for gold coverage', () => {
     );
     expect(report.coverage?.stopReason).toBe('tab-closed');
     expect(markdown).toContain('se cerró la pestaña');
-    expect(markdown).toContain('https://denied.test/*');
+    expect(markdown).toContain('https://denied.test');
     expect(markdown).toContain('No se guardaron los datos de las peticiones.');
   });
 });

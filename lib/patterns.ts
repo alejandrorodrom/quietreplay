@@ -21,6 +21,7 @@ export const SENSITIVE_HEADER_SUBSTRINGS = [
   'csrf',
   'signature',
   'otp',
+  'credential',
 ];
 
 export const SENSITIVE_KEY_RE =
@@ -38,6 +39,7 @@ const SENSITIVE_KEY_WORDS = new Set([
   'sig',
   'signature',
   'credential',
+  'credentials',
   'assertion',
   'ticket',
 ]);
@@ -95,6 +97,8 @@ export const JWT_RE =
   /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g;
 
 export const BEARER_RE = /\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi;
+
+export const BASIC_AUTH_RE = /\bBasic\s+[A-Za-z0-9+/]+=*/gi;
 
 export const AWS_KEY_RE = /\bAKIA[0-9A-Z]{16}\b/g;
 

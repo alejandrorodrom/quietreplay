@@ -92,6 +92,24 @@ describe('capture record', () => {
       }).accepted,
     ).toBe(true);
     expect(st.buffer.size).toBe(1);
+    const kept = st.buffer.snapshot()[0];
+    expect(kept?.kind).toBe('click');
+  });
+
+  it('keeps the pageWorld flag on stored MAIN notes', () => {
+    const st = armedState();
+    expect(
+      recordCapturedEvent(st, {
+        kind: 'console',
+        t: 2,
+        args: ['hi'],
+        token: 'tok',
+        pageWorld: true,
+      }).accepted,
+    ).toBe(true);
+    const note = st.buffer.snapshot()[0];
+    expect(note?.kind).toBe('console');
+    if (note?.kind === 'console') expect(note.pageWorld).toBe(true);
   });
 
   it('keeps a slow response body even when later notes have a higher timestamp', () => {
@@ -195,7 +213,7 @@ describe('report clock', () => {
       ],
       DEFAULT_SETTINGS,
       {
-        extensionVersion: '2.1.2',
+        extensionVersion: '2.2.0',
         screenshotFiles: [],
         hasHar: false,
         hasVideo: true,
@@ -244,7 +262,7 @@ describe('report clock', () => {
         },
       ],
       DEFAULT_SETTINGS,
-      { extensionVersion: '2.1.2' },
+      { extensionVersion: '2.2.0' },
     );
     const JSZip = (await import('jszip')).default;
     const zip = await JSZip.loadAsync(blob);

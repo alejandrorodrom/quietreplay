@@ -1,7 +1,7 @@
 # Chrome Web Store / Edge Add-ons — QuietReplay
 
 > Last Updated: 2027-01-01  
-> Version to submit: **2.1.2**  
+> Version to submit: **2.2.0**  
 > ZIP: `pnpm run zip` → archivo en `.output/`
 
 Use this file as the single source of truth when filling Partner Center and the Chrome Developer Dashboard. Copy fields as written unless noted.
@@ -158,7 +158,7 @@ QuietReplay may process page activity **locally** only while recording, and writ
 | Personally identifiable info | Local only while recording | No | The saved ZIP can contain names, emails, and other personal text from the page. Nothing is sent off the device | No |
 | Health info | No | No | — | No |
 | Financial info | No | No | — | No |
-| Authentication info | No | No | — | No |
+| Authentication info | Local only while recording | No | If hiding is off, request headers in the local ZIP can include Authorization, cookies, and API keys. Nothing is sent off the device | No |
 | Personal communications | No | No | — | No |
 | Location | No | No | — | No |
 | Web history | No | No | — | No |
@@ -337,6 +337,7 @@ Docs: https://learn.microsoft.com/en-us/microsoft-edge/extensions/update/api/usi
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
+| 2.2.0 | 2027-01-01 | Safer recovery copies; harder-to-hijack page capture; saved-file confirmation; viewer button | Draft |
 | 2.1.2 | 2027-01-01 | Ask about hiding on first record; keep shortcut saves from including an uncovered video; restore notes if Chrome restarts the recorder; warn when the HAR may contain secrets | Draft |
 | 2.1.1 | 2026-11-26 | Initial store submission package | Draft |
 

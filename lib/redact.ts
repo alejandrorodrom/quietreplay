@@ -5,6 +5,7 @@
 
 import {
   AWS_KEY_RE,
+  BASIC_AUTH_RE,
   BEARER_RE,
   CARD_CANDIDATE_RE,
   EMAIL_RE,
@@ -69,6 +70,7 @@ export function redactText(
   t = t.replace(PEM_RE, REDACTED);
   t = t.replace(JWT_RE, REDACTED);
   t = t.replace(BEARER_RE, `Bearer ${REDACTED}`);
+  t = t.replace(BASIC_AUTH_RE, `Basic ${REDACTED}`);
   t = t.replace(AWS_KEY_RE, REDACTED);
   t = t.replace(USERINFO_URL_RE, `//$1:${REDACTED}@`);
   t = t.replace(EMAIL_RE, REDACTED);
@@ -140,7 +142,15 @@ function namedFieldIsSensitive(obj: Record<string, unknown>): boolean {
 }
 
 function redactValue(key: string, value: unknown, custom: CustomRedactionRule[]): unknown {
-  if (isSensitiveKey(key)) return REDACTED;
+  if (isSensitiveKey(key)) {
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      const nested = value as Record<string, unknown>;
+      if ('value' in nested) {
+        return { ...redactJsonObject(nested, custom), value: REDACTED };
+      }
+    }
+    return REDACTED;
+  }
   if (typeof value === 'string') return redactText(value, custom);
   if (Array.isArray(value))
     return value.map((v, i) => redactValue(String(i), v, custom));
@@ -187,6 +197,25 @@ export function redactJsonString(
   return redactText(raw, customRules);
 }
 
+function looksLikeXml(raw: string, mime: string): boolean {
+  if (mime.includes('xml') || mime === 'application/soap+xml') return true;
+  const trimmed = raw.trim();
+  return trimmed.startsWith('<') && trimmed.includes('>');
+}
+
+function redactXml(raw: string, customRules: CustomRedactionRule[]): string {
+  return raw.replace(
+    /<([A-Za-z_][\w:.-]*)(\s[^>]*)?>([^<]*)<\/\1>/g,
+    (_full, tag: string, attrs: string | undefined, inner: string) => {
+      const local = tag.includes(':') ? tag.slice(tag.indexOf(':') + 1) : tag;
+      if (isSensitiveKey(local) || isSensitiveKey(tag)) {
+        return `<${tag}${attrs ?? ''}>${REDACTED}</${tag}>`;
+      }
+      return `<${tag}${attrs ?? ''}>${redactText(inner, customRules)}</${tag}>`;
+    },
+  );
+}
+
 function looksLikeForm(raw: string): boolean {
   if (!raw || raw.includes('{') || /\s/.test(raw) || !raw.includes('=')) {
     return false;
@@ -206,7 +235,10 @@ export function redactParamString(
   const params = new URLSearchParams(raw);
   const out = new URLSearchParams();
   for (const [k, v] of params.entries()) {
-    out.append(k, isSensitiveKey(k) ? REDACTED : redactText(v, customRules));
+    const decoded = decodeURIComponentSafe(v);
+    const hide =
+      isSensitiveKey(k) || isSensitiveKey(decodeURIComponentSafe(k));
+    out.append(k, hide ? REDACTED : redactText(decoded, customRules));
   }
   return decodeRedacted(out.toString());
 }
@@ -270,6 +302,9 @@ export function redactBody(
   ) {
     return redactFormBody(raw, customRules);
   }
+  if (looksLikeXml(raw, mime)) {
+    return redactXml(raw, customRules);
+  }
   return redactJsonString(raw, customRules);
 }
 
@@ -278,6 +313,8 @@ const PATH_QUERY_RE = /(^|[\s"'<(])(\/[^\s"'<>]*\?[^\s"'<>]+)/g;
 const QUOTED_PAIR_RE = /"([^"]+)"\s*:\s*"([^"]*)"/g;
 const BARE_PAIR_RE =
   /(^|[^A-Za-z0-9_])([A-Za-z][A-Za-z0-9_.-]*)=([^\s&"'<>]+)/g;
+const COLON_PAIR_RE =
+  /(^|[^A-Za-z0-9_])([A-Za-z][A-Za-z0-9_.-]*):\s*([^\s"'<>]+)/g;
 
 /** Redact console args, stacks and failed-request lines. */
 export function redactConsoleArg(
@@ -310,7 +347,18 @@ export function redactConsoleArg(
   t = t.replace(BARE_PAIR_RE, (m, lead: string, key: string) =>
     isSensitiveKey(key) ? `${lead}${key}=${REDACTED}` : m,
   );
+  t = t.replace(COLON_PAIR_RE, (m, lead: string, key: string) =>
+    isSensitiveKey(key) ? `${lead}${key}: ${REDACTED}` : m,
+  );
   return redactText(t, customRules);
+}
+
+function decodeURIComponentSafe(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 export function redactUrl(
@@ -322,9 +370,12 @@ export function redactUrl(
     const pairs = [...u.searchParams.entries()];
     u.search = '';
     for (const [key, value] of pairs) {
+      const decoded = decodeURIComponentSafe(value);
+      const hide =
+        isSensitiveKey(key) || isSensitiveKey(decodeURIComponentSafe(key));
       u.searchParams.append(
         key,
-        isSensitiveKey(key) ? REDACTED : redactText(value, customRules),
+        hide ? REDACTED : redactText(decoded, customRules),
       );
     }
     if (u.password) u.password = REDACTED;

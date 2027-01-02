@@ -193,9 +193,8 @@ export function recordCapturedEvent(
     return none;
   }
 
-  const { token: _t, pageWorld: _p, ...rest } = ev as Record<string, unknown>;
+  const { token: _t, ...rest } = ev as Record<string, unknown>;
   void _t;
-  void _p;
   const captured = rest as CapturedEvent;
   if (captured.kind === 'network') {
     st.networkBodyChars += eventBodyChars(captured);

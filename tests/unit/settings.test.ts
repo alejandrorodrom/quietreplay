@@ -30,7 +30,7 @@ describe('applyStoredSettings', () => {
     expect(stored.captureBodies).toBe(DEFAULT_SETTINGS.captureBodies);
     expect(stored.videoEnabled).toBe(DEFAULT_SETTINGS.videoEnabled);
     expect(stored.obfuscationEnabled).toBe(false);
-    expect(stored.privacyChoiceMade).toBe(false);
+    expect(stored.privacyChoiceMade).toBe(true);
   });
 
   it('drops the legacy bufferSeconds setting', () => {

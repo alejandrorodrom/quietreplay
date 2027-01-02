@@ -22,13 +22,28 @@
           <button type="button" id="toggle" data-recording="false">
             Record
           </button>
+          <a id="viewer" href="#">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h6.5L18 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z"/><path d="M13.5 3.5V8H18"/><path d="M10.2 11.6v5l4.3-2.5z" fill="currentColor" stroke="none"/></svg>
+            <span id="viewer-label">View a saved file</span>
+          </a>
+        </div>
+        <div id="saved-panel" class="saved-panel" hidden>
+          <p id="saved-file" class="saved-file"></p>
+          <p id="saved-folder" class="hint"></p>
+          <div class="saved-actions">
+            <button type="button" id="open-viewer">Open in viewer</button>
+            <button type="button" id="show-folder">Show in folder</button>
+          </div>
+          <p id="saved-hiding" class="notice" role="status"></p>
+          <p id="tab-closed-save" class="notice info" role="status"></p>
+          <button type="button" id="discard-save" hidden>Discard</button>
         </div>
         <p id="video-status" class="video-status" hidden></p>
-        <p id="cap-warning" class="notice" role="alert"></p>
+        <p id="cap-warning" class="notice" role="status"></p>
         <p id="hiding-video-warning" class="notice" role="status"></p>
         <p id="hiding-off-warning" class="notice" role="status"></p>
-        <p id="interrupted-warning" class="notice" role="status"></p>
-        <p id="save-notice" class="notice" role="status"></p>
+        <p id="interrupted-warning" class="notice info" role="status"></p>
+        <p id="save-notice" class="notice info" role="status"></p>
         <div class="field" id="filename-field" hidden>
           <label for="filename">File name</label>
           <span id="filename-hint" class="hint"
@@ -56,6 +71,9 @@
             >The video is never covered by hiding.</span
           >
         </div>
+        <p class="links">
+          <a id="options" href="#">Settings</a>
+        </p>
         <div class="field">
           <label for="locale">Language</label>
           <select id="locale" name="locale">
@@ -63,15 +81,16 @@
             <option value="es">Español</option>
           </select>
         </div>
-        <p class="links">
-          <a id="viewer" href="#">View a saved file</a>
-          <a id="options" href="#">Settings</a>
-        </p>
       </form>
     </main>
-    <dialog id="privacy-dialog" aria-labelledby="privacy-ask-title">
+    <dialog
+      id="privacy-dialog"
+      aria-labelledby="privacy-ask-title"
+      aria-describedby="privacy-ask-body"
+    >
       <h2 id="privacy-ask-title">Hide passwords and private details?</h2>
       <p id="privacy-ask-body"></p>
+      <p id="privacy-need-choice" class="hint" hidden></p>
       <form method="dialog" class="privacy-actions">
         <button value="keep" id="privacy-keep">Leave them visible</button>
         <button value="hide" id="privacy-hide" autofocus>Hide them</button>

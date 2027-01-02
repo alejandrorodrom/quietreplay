@@ -19,6 +19,7 @@ export type CapturedEvent =
       /** File and line Chrome shows next to the message, such as `app.js:253`. */
       source?: string;
       stack?: string;
+      pageWorld?: boolean;
     }
   | {
       kind: 'error';
@@ -26,6 +27,7 @@ export type CapturedEvent =
       message: string;
       stack?: string;
       source?: string;
+      pageWorld?: boolean;
     }
   | {
       kind: 'click' | 'keydown';
@@ -42,6 +44,7 @@ export type CapturedEvent =
       t: number;
       url: string;
       title: string;
+      pageWorld?: boolean;
     }
   | {
       kind: 'network';
@@ -60,6 +63,7 @@ export type CapturedEvent =
       size?: number;
       /** `fetch` or `xhr`, matching Chrome's HAR `_resourceType`. */
       resourceType: NetworkResourceType;
+      pageWorld?: boolean;
     }
   | {
       kind: 'screenshot';
@@ -78,6 +82,7 @@ export type CapturedEvent =
       timezone: string;
       url: string;
       title: string;
+      pageWorld?: boolean;
     };
 
 export type Settings = {
@@ -95,7 +100,7 @@ export type Settings = {
   customBlurSelectors: string[];
 };
 
-export const SETTINGS_VERSION = 5;
+export const SETTINGS_VERSION = 6;
 
 export const DEFAULT_SETTINGS: Settings = {
   settingsVersion: SETTINGS_VERSION,

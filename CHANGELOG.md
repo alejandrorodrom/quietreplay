@@ -9,6 +9,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2027-01-01
+
+### Added
+
+- After a save, the popup shows the file name, that it is in Downloads, **Open in viewer**, and **Show in folder**. If hiding was off, it says to review the file before sharing
+- If the tab closed and QuietReplay saved the file, the next popup visit offers **Discard**
+- Recovery checkpoints in IndexedDB are redacted like the ZIP, expire after a day, and are cleared when the browser restarts
+
+### Changed
+
+- Checkpoints are written at least every 1.5 seconds while notes keep arriving
+- The first hiding question starts recording after the choice, and it appears only when no earlier setting exists
+- **View a saved file** is a full-width button under Record
+- The readable report keeps the real stop reason and notes a QuietReplay restart on its own line
+- Timeline gaps use real times. Unknown lengths are omitted. Site names no longer end in `/*`
+
+### Fixed
+
+- A busy page can no longer keep the recovery checkpoint from being written
+- An old session no longer comes back after a browser restart because a tab id was reused
+- The page cannot replace the capture channel after the first handshake. Page notes keep the untrusted mark
+- Hiding covers Basic credentials in free text, XML bodies, credential headers, `credentials.value` JSON, URL-encoded query tokens, and `token:` in console lines
+
 ## [2.1.2] - 2027-01-01
 
 ### Added

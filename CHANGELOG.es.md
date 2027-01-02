@@ -9,6 +9,29 @@ y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+## [2.2.0] - 2027-01-01
+
+### Añadido
+
+- Tras guardar, la ventana muestra el nombre del archivo, que está en Descargas, **Abrir en el visor** y **Mostrar en la carpeta**. Si ocultar estaba apagado, pide revisar el archivo antes de compartirlo
+- Si se cerró la pestaña y QuietReplay guardó el archivo, la siguiente visita a la ventana ofrece **Descartar**
+- Los puntos de recuperación en IndexedDB se ocultan igual que el ZIP, caducan al cabo de un día y se borran al reiniciar el navegador
+
+### Cambiado
+
+- Los puntos de recuperación se escriben al menos cada 1,5 segundos aunque sigan llegando notas
+- La primera pregunta de ocultar empieza a grabar después de elegir, y solo aparece si no había un ajuste anterior
+- **Ver un archivo guardado** es un botón a todo lo ancho debajo de Grabar
+- El informe legible conserva el motivo real de la parada y anota un reinicio de QuietReplay en su propia línea
+- Los huecos de la línea de tiempo usan tiempos reales. Si no se conoce la duración, se omite. Los nombres de sitio ya no terminan en `/*`
+
+### Corregido
+
+- Una página ocupada ya no puede impedir que se escriba el punto de recuperación
+- Una sesión antigua ya no reaparece tras reiniciar el navegador porque se reutilizó el id de la pestaña
+- La página no puede sustituir el canal de captura después del primer saludo. Las notas de la página conservan la marca de no confiables
+- Ocultar cubre credenciales Basic en texto libre, cuerpos XML, cabeceras de credencial, JSON `credentials.value`, tokens codificados en la URL y `token:` en la consola
+
 ## [2.1.2] - 2027-01-01
 
 ### Añadido
