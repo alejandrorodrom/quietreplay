@@ -36,7 +36,7 @@
     "jszip": "^3.10.2"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.5",
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.1",
     "@types/chrome": "^0.3.10",
     "@vitest/coverage-v8": "4.1.12",
