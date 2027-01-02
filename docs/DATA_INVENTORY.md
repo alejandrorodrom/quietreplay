@@ -6,10 +6,10 @@ QuietReplay keeps data only on the computer. Nothing is sent to a QuietReplay se
 
 | Store | What | Lifetime |
 |-------|------|----------|
-| Downloads ZIP | Report, events, console, optional HAR, screenshots, optional video | Until the user deletes the file |
+| Downloads ZIP | Report, events, console, optional HAR, screenshots, optional video. Not encrypted unless you save a `.qrenc` copy | Until the user deletes the file |
 | IndexedDB `quietreplay` / `sessions` | Recovery checkpoint while a tab is recording | Deleted on save, discard, or after retention (default 24 h) |
 | IndexedDB `quietreplay-export` / `last` | Last saved ZIP for **Open in viewer** | Default 24 h, or `retentionHours` from organization policy. A row without `savedAt` is treated as expired. A ZIP already in Downloads is not deleted by this timer |
-| IndexedDB `quietreplay-shots` / `shots` | Screenshots taken while a tab is recording | Deleted on save, discard, or when the recovery copy expires |
+| IndexedDB `quietreplay-shots` / `shots` | Screenshots taken while a tab is recording. Not encrypted at rest | Deleted on save, discard, when the recovery copy expires, or by the same TTL when QuietReplay next starts or the popup asks for status |
 | `chrome.storage.local` `quietreplay.settings` | User settings | Until the user changes them or uninstalls |
 | `chrome.storage.managed` | Organization policy | Controlled by the administrator |
 | `chrome.storage.session` armed + per-tab notes | In-session recovery if the service worker restarts | Cleared when the browser session ends |

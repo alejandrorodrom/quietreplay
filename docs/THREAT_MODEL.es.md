@@ -6,7 +6,7 @@ Este es un esquema por componente de QuietReplay 2.1.2. No es una certificación
 
 ## Mundo MAIN de la página
 
-Una página hostil puede falsificar, tirar o repetir notas de consola, red o error. Esas notas siguen marcadas como no fiables. La clave del saludo se entrega a MAIN y no puede permanecer secreta ahí. Cada inyección recibe un canal y un nonce nuevos. Un salto de secuencia mayor que 10.000 se rechaza, así que un `seq` enorme no puede congelar las notas siguientes. Si dejan de llegar notas de la página, la cobertura anota que se cortó esa captura.
+Una página hostil puede falsificar, tirar o repetir notas de consola, red o error. Esas notas siguen marcadas como no fiables y no tienen integridad frente a una página hostil. La clave del saludo se entrega a MAIN y no puede permanecer secreta ahí. El gancho de arranque no es configurable y corre una sola vez. Las notas de la página usan `dispatchEvent` de un realm limpio `about:blank` cuando se puede crear ese iframe. Cada inyección recibe un canal y un nonce nuevos. Un salto de secuencia mayor que 10.000 se rechaza, así que un `seq` enorme no puede congelar las notas siguientes. Si dejan de llegar notas de la página, la cobertura anota que se cortó esa captura.
 
 ## Puente aislado
 
@@ -18,7 +18,7 @@ Los puntos de recuperación en IndexedDB `quietreplay` se ocultan cuando ocultar
 
 ## Archivo guardado
 
-Ocultar, si está activado, tapa secretos habituales. Las capturas tapan campos en la imagen; si no se pueden tapar, la captura se descarta. El video nunca se tapa. `manifest.json` lista hashes SHA-256 de los archivos. **Revisar antes de compartir** dice lo que contiene el archivo abierto. Si la política fija `requireReviewBeforeShare`, Descargas espera a que se guarde esa revisión.
+Ocultar, si está activado, tapa secretos habituales. Las capturas tapan campos en la imagen; si no se pueden tapar, la captura se descarta. El video nunca se tapa. `manifest.json` lista hashes SHA-256 de los archivos. **Revisar antes de compartir** dice lo que contiene el archivo abierto. Si la política fija `requireReviewBeforeShare`, Descargas espera a que se guarde esa revisión, y el archivo que se descarga es la copia revisada.
 
 ## Fuera de alcance
 

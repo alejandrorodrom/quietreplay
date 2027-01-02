@@ -18,13 +18,20 @@ import {
 import { sanitizePageWorldEvent } from '../lib/page-event';
 import { ReplayGuard } from '../lib/replay-guard';
 import { cssPath } from '../lib/selector';
-import { collectSensitiveRects } from '../lib/sensitive-rects';
+import {
+  collectSensitiveRects,
+  documentHasCoverableFields,
+} from '../lib/sensitive-rects';
 
 export default defineUnlistedScript(() => {
   const w = window as Window & {
     __quietreplay_bridge?: boolean;
     __quietreplay_stop_bridge?: () => void;
-    __quietreplay_collect_rects?: (extra?: string[]) => ReturnType<typeof collectSensitiveRects>;
+    __quietreplay_collect_rects?: (
+      extra?: string[],
+      passwordsOnly?: boolean,
+    ) => ReturnType<typeof collectSensitiveRects>;
+    __quietreplay_has_fields?: (passwordsOnly?: boolean) => boolean;
     __quietreplay_bridge_cfg?: {
       eventName: string;
       token: string;
@@ -34,8 +41,8 @@ export default defineUnlistedScript(() => {
       channelId?: string;
     };
   };
-  w.__quietreplay_stop_bridge?.();
   if (w.__quietreplay_bridge) return;
+  w.__quietreplay_stop_bridge?.();
   const cfg = w.__quietreplay_bridge_cfg;
   if (!cfg?.token) return;
 
@@ -175,7 +182,23 @@ export default defineUnlistedScript(() => {
   }) as Document['write'];
 
   let frameTimer: ReturnType<typeof setTimeout> | null = null;
-  const frames = new MutationObserver(() => {
+  const isNativeProbe = (el: Element): boolean =>
+    el instanceof HTMLIFrameElement &&
+    el.getAttribute('aria-hidden') === 'true' &&
+    (!el.getAttribute('src') || el.getAttribute('src') === 'about:blank');
+  const addedFrame = (node: Node): boolean => {
+    if (!(node instanceof Element)) return false;
+    if (isNativeProbe(node)) return false;
+    if (node instanceof HTMLIFrameElement || node.tagName === 'FRAME') return true;
+    return Boolean(
+      node.querySelector?.('iframe:not([aria-hidden="true"]),frame'),
+    );
+  };
+  const frames = new MutationObserver((records) => {
+    const found = records.some((record) =>
+      Array.from(record.addedNodes).some(addedFrame),
+    );
+    if (!found) return;
     if (frameTimer) return;
     frameTimer = setTimeout(() => {
       frameTimer = null;
@@ -184,7 +207,10 @@ export default defineUnlistedScript(() => {
   });
   frames.observe(document.documentElement, { childList: true, subtree: true });
 
-  w.__quietreplay_collect_rects = (extra = []) => collectSensitiveRects(extra);
+  w.__quietreplay_collect_rects = (extra = [], passwordsOnly = false) =>
+    collectSensitiveRects(extra, document, { passwordsOnly });
+  w.__quietreplay_has_fields = (passwordsOnly = false) =>
+    documentHasCoverableFields(document, passwordsOnly);
   w.__quietreplay_stop_bridge = () => {
     abort.abort();
     frames.disconnect();
@@ -195,6 +221,7 @@ export default defineUnlistedScript(() => {
     w.__quietreplay_bridge = false;
     delete w.__quietreplay_stop_bridge;
     delete w.__quietreplay_collect_rects;
+    delete w.__quietreplay_has_fields;
   };
   w.__quietreplay_bridge = true;
   emitEnv();

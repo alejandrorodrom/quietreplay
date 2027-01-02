@@ -175,7 +175,7 @@ describe('captureKey / displayKey / maybeMaskKey', () => {
 
   it('fails closed for unknown editable targets and reads composedPath', () => {
     expect(maybeMaskKey('a', 'unknown', true)).toBe('*');
-    expect(maybeMaskKey('a', 'unknown', false)).toBe('a');
+    expect(maybeMaskKey('a', 'unknown', false)).toBe('*');
     mount(`<div id="ed" contenteditable="true">typed secret</div>`);
     const ed = document.getElementById('ed')!;
     expect(describeClickTarget(ed)).toBeUndefined();
@@ -227,7 +227,7 @@ describe('captureKey / displayKey / maybeMaskKey', () => {
     Object.defineProperty(btnEv, 'composedPath', {
       value: () => [btn, document.body],
     });
-    expect(keydownFieldTypeFromEvent(btnEv)).toBeUndefined();
+    expect(keydownFieldTypeFromEvent(btnEv)).toBe('button');
     expect(keydownFieldTypeFromEvent(new Event('keydown'))).toBeUndefined();
   });
 

@@ -51,6 +51,9 @@ const showFolderBtn = document.getElementById('show-folder') as HTMLButtonElemen
 const discardSaveBtn = document.getElementById(
   'discard-save',
 ) as HTMLButtonElement;
+const saveRecoveredBtn = document.getElementById(
+  'save-recovered',
+) as HTMLButtonElement;
 let privacyChoiceMade = false;
 
 type LastSave = {
@@ -61,6 +64,7 @@ type LastSave = {
   tabClosed: boolean;
   recovered?: boolean;
   pendingReview?: boolean;
+  pendingRecovered?: boolean;
   notices: string[];
 };
 
@@ -208,9 +212,11 @@ function applyLocale(locale: Locale, res: StatusResponse) {
     savedFileEl.textContent = `✓ ${t(locale, 'savedFile', { file: lastSave.filename })}`;
     savedFolderEl.textContent = lastSave.pendingReview
       ? t(locale, 'pendingReview')
-      : t(locale, 'savedFolder', {
-          folder: lastSave.folder,
-        });
+      : lastSave.pendingRecovered
+        ? t(locale, 'recoveredAsk')
+        : t(locale, 'savedFolder', {
+            folder: lastSave.folder,
+          });
     openViewerBtn.textContent = t(locale, 'openInViewer');
     showFolderBtn.textContent = t(locale, 'showInFolder');
     showFolderBtn.hidden = lastSave.downloadId == null;
@@ -231,13 +237,19 @@ function applyLocale(locale: Locale, res: StatusResponse) {
     tabClosedSaveEl.textContent = lastSave.tabClosed
       ? t(locale, 'tabClosedSaved')
       : '';
-    recoveredSaveEl.textContent = lastSave.recovered
-      ? t(locale, 'recoveredSaved')
-      : '';
+    recoveredSaveEl.textContent = lastSave.pendingRecovered
+      ? t(locale, 'recoveredAsk')
+      : lastSave.recovered
+        ? t(locale, 'recoveredSaved')
+        : '';
+    saveRecoveredBtn.hidden =
+      !lastSave.pendingRecovered || Boolean(lastSave.pendingReview);
+    saveRecoveredBtn.textContent = t(locale, 'saveRecovered');
     discardSaveBtn.hidden = !(
       lastSave.tabClosed ||
       lastSave.recovered ||
-      lastSave.pendingReview
+      lastSave.pendingReview ||
+      lastSave.pendingRecovered
     );
     discardSaveBtn.textContent = t(locale, 'discardSave');
     saveNoticeEl.textContent = lastSave.pendingReview
@@ -245,6 +257,7 @@ function applyLocale(locale: Locale, res: StatusResponse) {
       : '';
   } else {
     recoveredSaveEl.textContent = '';
+    saveRecoveredBtn.hidden = true;
     const noticeMap: Record<string, string> = {
       'video-plain': t(locale, 'saveNoticeVideoPlain'),
       'video-omitted': t(locale, 'saveNoticeVideoOmitted'),
@@ -450,6 +463,11 @@ switchTabBtn.addEventListener('click', async () => {
 
 discardSaveBtn.addEventListener('click', async () => {
   await chrome.runtime.sendMessage({ type: 'qr:discard-save' });
+  await refresh();
+});
+
+saveRecoveredBtn.addEventListener('click', async () => {
+  await chrome.runtime.sendMessage({ type: 'qr:save-recovered' });
   await refresh();
 });
 

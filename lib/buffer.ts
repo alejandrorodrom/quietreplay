@@ -30,8 +30,11 @@ export class CircularBuffer {
   }
 
   push(event: CapturedEvent): PushOutcome {
-    if (this.events.length >= MAX_CAPTURE_EVENTS) {
-      const dropAt = this.events.findIndex((row) => row.kind !== 'env');
+    const notes = this.events.filter((row) => row.kind !== 'screenshot').length;
+    if (event.kind !== 'screenshot' && notes >= MAX_CAPTURE_EVENTS) {
+      const dropAt = this.events.findIndex(
+        (row) => row.kind !== 'env' && row.kind !== 'screenshot',
+      );
       const dropped =
         dropAt >= 0 ? this.events.splice(dropAt, 1)[0] : this.events.shift();
       this.events.push(event);

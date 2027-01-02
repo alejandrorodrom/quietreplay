@@ -312,13 +312,22 @@ describe('screenshot rect helpers', () => {
 });
 
 describe('save notices and coverage extras', () => {
-  it('mentions the network list when bodies are saved without a HAR file', () => {
+  it('mentions the network list only when the saved file has a HAR', () => {
     expect(
       saveNotices({
         hidingEnabled: false,
         videoIncluded: false,
         videoWasRecording: false,
         hasHar: false,
+        captureBodies: true,
+      }),
+    ).toEqual(['hiding-off']);
+    expect(
+      saveNotices({
+        hidingEnabled: false,
+        videoIncluded: false,
+        videoWasRecording: false,
+        hasHar: true,
         captureBodies: true,
       }),
     ).toEqual(['hiding-off', 'har-plain']);

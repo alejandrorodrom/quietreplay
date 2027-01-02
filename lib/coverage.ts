@@ -150,8 +150,6 @@ export function markBodiesTruncated(draft: CoverageDraft): void {
 
 export function markScreenshotsDropped(draft: CoverageDraft): void {
   draft.screenshotsDropped = true;
-  draft.truncated = true;
-  if (draft.dropped !== 'start') draft.dropped = 'screenshots';
 }
 
 export function markPageCaptureCut(draft: CoverageDraft): void {
@@ -226,6 +224,11 @@ export function normalizeCoverageDraft(draft: CoverageDraft): CoverageDraft {
   draft.lostTailMs ??= 0;
   draft.screenshotsDropped ??= false;
   draft.pageCaptureCut ??= false;
+  if (draft.dropped === 'screenshots') {
+    draft.screenshotsDropped = true;
+    draft.dropped = draft.cap === 'events' ? 'start' : draft.cap === 'bodies' ? 'bodies' : null;
+    if (!draft.dropped) draft.truncated = false;
+  }
   return draft;
 }
 
@@ -270,7 +273,7 @@ export function coverageGaps(
       kind: 'video-lost',
     });
   }
-  if (coverage.truncated && coverage.dropped) {
+  if (coverage.truncated && coverage.dropped === 'start') {
     gaps.push({
       t: 0,
       durationMs: 0,

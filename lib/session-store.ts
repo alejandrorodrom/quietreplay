@@ -21,6 +21,7 @@ export type PersistedSession = {
   coverage: CoverageDraft;
   capNotice: CapKind | null;
   lastCaptureAt: number;
+  shotsTaken?: number;
   events: CapturedEvent[];
   bodies: [string, StoredBody][];
   networkBodyChars: number;
@@ -85,14 +86,7 @@ function isQuotaError(err: unknown): boolean {
 }
 
 function shrinkForQuota(session: PersistedSession): PersistedSession {
-  const hadScreenshots = session.events.some((e) => e.kind === 'screenshot');
   const events = session.events.filter((e) => e.kind !== 'screenshot');
-  const dropped =
-    session.coverage.dropped === 'start'
-      ? 'start'
-      : hadScreenshots
-        ? 'screenshots'
-        : (session.coverage.dropped ?? 'bodies');
   return {
     ...session,
     events,
@@ -101,7 +95,7 @@ function shrinkForQuota(session: PersistedSession): PersistedSession {
     coverage: {
       ...session.coverage,
       truncated: true,
-      dropped,
+      dropped: session.coverage.dropped === 'start' ? 'start' : 'bodies',
       cap: session.coverage.cap ?? 'bodies',
     },
   };

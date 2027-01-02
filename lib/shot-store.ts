@@ -137,6 +137,27 @@ export async function deleteAllShots(): Promise<void> {
   }
 }
 
+/** Drop screenshots older than the recovery TTL. */
+export async function deleteExpiredShots(
+  now = nowMs(),
+  ttlMs = 24 * 60 * 60 * 1000,
+): Promise<void> {
+  if (!hasIdb()) return;
+  const db = await openDb();
+  try {
+    const tx = db.transaction(STORE, 'readwrite');
+    const store = tx.objectStore(STORE);
+    const rows = (await idbReq(store.getAll())) as StoredShot[];
+    for (const row of rows) {
+      if (!row.savedAt || now - row.savedAt > ttlMs) {
+        await idbReq(store.delete(row.key));
+      }
+    }
+  } finally {
+    db.close();
+  }
+}
+
 /** Merge stored screenshots into a checkpoint event list, keeping time order. */
 export function mergeShots(
   events: CapturedEvent[],

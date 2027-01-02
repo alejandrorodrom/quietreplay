@@ -308,6 +308,11 @@ export const es: Record<MessageKey, string> = {
     'Confirma que revisaste el contenido antes de guardar una copia.',
   viewerReviewSaved: 'Copia guardada en Descargas.',
   viewerReviewSavedNoVideo: 'Copia guardada sin el video.',
+  viewerReviewSavedSummary: 'Copia guardada: {parts}.',
+  viewerReviewSavedSummaryNoVideo: 'Copia guardada: {parts}; sin video.',
+  viewerReviewNeedPending: 'Revisa este archivo antes de guardar las grabaciones juntas.',
+  viewerReviewBundleBlocked:
+    'Guardar juntas está bloqueado hasta que se guarde la revisión pendiente.',
   viewerReviewSavedEncrypted:
     'La copia cifrada es un archivo .qrenc. Quien la reciba la abre con QuietReplay y la misma frase secreta.',
   viewerReviewFailed: 'No se pudo guardar la copia.',
@@ -323,6 +328,9 @@ export const es: Record<MessageKey, string> = {
     'QuietReplay no pudo leer la política de la organización. Se usan los ajustes más estrictos.',
   pendingReview:
     'Revisa la grabación en el visor antes de que se guarde en Descargas.',
+  recoveredAsk:
+    'Se recuperó una grabación tras reiniciar el navegador. Guárdala en Descargas o descártala.',
+  saveRecovered: 'Guardar archivo recuperado',
   viewerCoverageScreenshotsDropped:
     'Se dejó fuera una captura porque ocultar no pudo taparla.',
   viewerCoveragePageCut:

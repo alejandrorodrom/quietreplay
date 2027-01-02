@@ -7,7 +7,9 @@ import {
   deleteLastExport,
   loadLastExport,
   purgeExpiredLastExport,
+  loadReviewedExport,
   saveLastExport,
+  saveReviewedExport,
 } from '../../lib/last-export';
 
 type Row = { filename: string; mime: string; bytes: ArrayBuffer };
@@ -127,6 +129,23 @@ describe('last export store', () => {
     });
     await purgeExpiredLastExport(10, 100);
     expect(await loadLastExport()).toBeUndefined();
+  });
+
+  it('keeps the reviewed copy separate from the original ZIP', async () => {
+    await saveLastExport({
+      filename: 'original.zip',
+      mime: 'application/zip',
+      bytes: new TextEncoder().encode('original').buffer,
+    });
+    await saveReviewedExport({
+      filename: 'reviewed.zip',
+      mime: 'application/zip',
+      bytes: new TextEncoder().encode('reviewed').buffer,
+    });
+    expect((await loadLastExport())?.filename).toBe('original.zip');
+    expect((await loadReviewedExport())?.filename).toBe('reviewed.zip');
+    await deleteLastExport();
+    expect(await loadReviewedExport()).toBeUndefined();
   });
 });
 

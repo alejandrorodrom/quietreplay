@@ -26,11 +26,15 @@ import {
   type ConsoleLine,
   type LoadedCase,
 } from '../../lib/load-case';
-import { coverageGaps } from '../../lib/coverage';
-import { LAST_EXPORT_TTL_MS, loadLastExport } from '../../lib/last-export';
+import { coverageGaps, originLabel } from '../../lib/coverage';
+import {
+  LAST_EXPORT_TTL_MS,
+  loadLastExport,
+  saveReviewedExport,
+} from '../../lib/last-export';
 import { retentionMs } from '../../lib/settings';
 import { encryptZipBytes } from '../../lib/zip-crypto';
-import { buildShareCopy } from '../../lib/share-copy';
+import { buildShareCopy, shareCopyContents } from '../../lib/share-copy';
 import type { ReportJson } from '../../lib/report';
 import type { Locale, ManagedPolicy, Settings } from '../../lib/types';
 import type { MessageKey } from '../../locales/en';
@@ -68,6 +72,7 @@ let mediaUrls: string[] = [];
 /** Epoch ms of report.window.from — maps absolute console times to relative. */
 let sessionBaseMs = 0;
 let hasVideo = false;
+let pendingReview = false;
 
 const fileInput = document.getElementById('file-input') as HTMLInputElement;
 const addBtn = document.getElementById('add-cases') as HTMLButtonElement;
@@ -276,9 +281,20 @@ function applyChromeLabels() {
   }
 }
 
+function syncSaveTogetherButton() {
+  saveBundleBtn.disabled = cases.length === 0;
+  if (pendingReview && cases.length > 0) {
+    saveBundleBtn.setAttribute('aria-disabled', 'true');
+    saveBundleBtn.setAttribute('aria-describedby', 'bundle-status');
+    bundleStatus.textContent = t(locale, 'viewerReviewBundleBlocked');
+  } else {
+    saveBundleBtn.removeAttribute('aria-disabled');
+  }
+}
+
 function renderCaseList() {
   caseList.replaceChildren();
-  saveBundleBtn.disabled = cases.length === 0;
+  syncSaveTogetherButton();
 
   for (const c of cases) {
     const row = document.createElement('div');
@@ -476,21 +492,24 @@ function renderDetail() {
   const coverageNote = document.getElementById('coverage-note');
   if (coverageNote) {
     const bits: string[] = [];
-    if (report.coverage?.truncated && report.coverage.dropped) {
-      bits.push(
-        report.coverage.dropped === 'bodies'
-          ? t(locale, 'viewerCoverageBodiesDropped')
-          : t(locale, 'viewerCoverageTruncated'),
-      );
+    if (report.coverage?.truncated && report.coverage.dropped === 'start') {
+      bits.push(t(locale, 'viewerCoverageTruncated'));
+    }
+    if (report.coverage?.truncated && report.coverage.dropped === 'bodies') {
+      bits.push(t(locale, 'viewerCoverageBodiesDropped'));
     }
     if (report.coverage?.lostTailMs) {
       bits.push(t(locale, 'viewerCoverageLostTail'));
     }
     for (const origin of report.coverage?.deniedOrigins ?? []) {
-      bits.push(t(locale, 'viewerCoverageDenied', { origin }));
+      bits.push(
+        t(locale, 'viewerCoverageDenied', { origin: originLabel(origin) }),
+      );
     }
     for (const origin of report.coverage?.unrecordedFrames ?? []) {
-      bits.push(t(locale, 'viewerCoverageFrame', { origin }));
+      bits.push(
+        t(locale, 'viewerCoverageFrame', { origin: originLabel(origin) }),
+      );
     }
     /* Interrupted sessions appear as a timeline gap row, not in this note. */
     if (report.coverage?.videoLost) {
@@ -582,25 +601,31 @@ function renderDetail() {
       ...gaps.map((gap) => ({
         t: gap.t,
         kind: 'gap' as const,
-        dash: gap.kind === 'denied' || gap.kind === 'frame' || gap.kind === 'lost-tail',
+        dash:
+          gap.kind === 'denied' ||
+          gap.kind === 'frame' ||
+          gap.kind === 'lost-tail' ||
+          gap.kind === 'interrupted' ||
+          gap.kind === 'truncated' ||
+          gap.kind === 'video-lost',
         text:
           gap.kind === 'truncated'
-            ? report.coverage?.dropped === 'bodies'
-              ? t(locale, 'viewerCoverageBodiesDropped')
-              : t(locale, 'viewerCoverageTruncated')
+            ? t(locale, 'viewerCoverageTruncated')
             : gap.kind === 'denied'
               ? gap.durationMs == null
                 ? t(locale, 'viewerCoverageDenied', {
-                    origin: gap.origin ?? '',
+                    origin: originLabel(gap.origin ?? ''),
                   })
                 : t(locale, 'viewerCoverageDeniedTimed', {
-                    origin: gap.origin ?? '',
+                    origin: originLabel(gap.origin ?? ''),
                     duration: (gap.durationMs / 1000).toFixed(1),
                   })
               : gap.kind === 'lost-tail'
                 ? t(locale, 'viewerCoverageLostTail')
                 : gap.kind === 'frame'
-                  ? t(locale, 'viewerCoverageFrame', { origin: gap.origin ?? '' })
+                  ? t(locale, 'viewerCoverageFrame', {
+                      origin: originLabel(gap.origin ?? ''),
+                    })
               : gap.kind === 'interrupted'
                 ? gap.durationMs == null
                   ? t(locale, 'viewerCoverageInterrupted')
@@ -780,9 +805,9 @@ function renderReview(c: SessionCase) {
   const shotsPresent = c.loaded.screenshots.length > 0;
   const screenshotLabel = !shotsPresent
     ? t(locale, 'viewerReviewNotIncluded')
-    : shotsDropped
+    : shotsDropped || !hiding
       ? t(locale, 'viewerReviewVisible')
-      : hidingLabel(hiding, true);
+      : t(locale, 'viewerReviewHidden');
   const rows: [string, string][] = [
     [
       t(locale, 'viewerReviewClicks'),
@@ -1300,6 +1325,10 @@ videoPlayer.addEventListener('loadedmetadata', () => updateSyncHighlights());
 
 saveBundleBtn.addEventListener('click', async () => {
   if (cases.length === 0) return;
+  if (pendingReview) {
+    bundleStatus.textContent = t(locale, 'viewerReviewBundleBlocked');
+    return;
+  }
   saveBundleBtn.disabled = true;
   bundleStatus.textContent = t(locale, 'viewerBundleSaving');
   try {
@@ -1328,7 +1357,7 @@ saveBundleBtn.addEventListener('click', async () => {
         ? presentThrown(e)
         : t(locale, 'viewerBundleSaveFailed');
   } finally {
-    saveBundleBtn.disabled = cases.length === 0;
+    syncSaveTogetherButton();
   }
 });
 
@@ -1503,9 +1532,14 @@ async function boot() {
   try {
     const res = (await chrome.runtime.sendMessage({
       type: 'qr:get-status',
-    })) as { settings: Settings; managed?: ManagedPolicy };
+    })) as {
+      settings: Settings;
+      managed?: ManagedPolicy;
+      lastSave?: { pendingReview?: boolean } | null;
+    };
     locale = res.settings.locale;
     managed = res.managed ?? {};
+    pendingReview = Boolean(res.lastSave?.pendingReview);
   } catch {
     locale = 'en';
   }
@@ -1555,35 +1589,53 @@ async function saveShareCopy() {
   try {
     const copied = await buildShareCopy(c.loaded.sourceBlob, {
       removeVideo: !c.loaded.video,
+      locale,
     });
     const bytes = copied.bytes;
     const passphrase = pass?.value ?? '';
     let blob: Blob;
     let filename = `${c.label.replace(/[^\w.-]+/g, '-') || 'quietreplay'}-share.zip`;
+    let mime = 'application/zip';
     if (passphrase) {
       const packed = await encryptZipBytes(bytes, passphrase);
       const copy = new Uint8Array(packed.byteLength);
       copy.set(packed);
       blob = new Blob([copy], { type: 'application/octet-stream' });
       filename = filename.replace(/\.zip$/, '.qrenc');
+      mime = 'application/octet-stream';
     } else {
       const copy = new Uint8Array(bytes.byteLength);
       copy.set(bytes);
       blob = new Blob([copy], { type: 'application/zip' });
     }
-    const url = URL.createObjectURL(blob);
-    await chrome.downloads.download({ url, filename, saveAs: false });
-    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    const packedBytes = await blob.arrayBuffer();
+    await saveReviewedExport({ filename, mime, bytes: packedBytes });
     try {
-      await chrome.runtime.sendMessage({ type: 'qr:release-reviewed' });
+      await chrome.runtime.sendMessage({
+        type: 'qr:mark-reviewed',
+        confirmed: true,
+        filename,
+      });
     } catch {
-      /* original may already be in Downloads */
+      /* background may be restarting */
+    }
+    if (!pendingReview) {
+      const url = URL.createObjectURL(blob);
+      await chrome.downloads.download({ url, filename, saveAs: false });
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } else {
+      pendingReview = false;
+      renderCaseList();
     }
     status.textContent = passphrase
       ? t(locale, 'viewerReviewSavedEncrypted')
-      : copied.omittedVideo
-        ? t(locale, 'viewerReviewSavedNoVideo')
-        : t(locale, 'viewerReviewSaved');
+      : shareCopyContents({
+          omittedVideo: copied.omittedVideo,
+          hadVideo: copied.hadVideo,
+          hasHar: copied.hasHar,
+          hasConsole: copied.hasConsole,
+          locale,
+        });
   } catch {
     status.textContent = t(locale, 'viewerReviewFailed');
   }

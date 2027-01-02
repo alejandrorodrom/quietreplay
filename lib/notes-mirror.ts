@@ -45,11 +45,17 @@ export function trimNotesForQuota(
   events: CapturedEvent[],
   maxChars = NOTES_QUOTA_CHARS,
 ): CapturedEvent[] {
-  let next = events;
-  while (next.length > 1 && JSON.stringify(next).length > maxChars) {
-    next = next.slice(Math.max(1, Math.ceil(next.length / 10)));
+  const env = events.find((event) => event.kind === 'env');
+  const keptEnv = env ? [env] : [];
+  let next = events.filter((event) => event.kind !== 'env');
+  while (
+    next.length > 0 &&
+    JSON.stringify([...keptEnv, ...next]).length > maxChars
+  ) {
+    const drop = Math.max(1, Math.ceil(next.length / 10));
+    next = next.slice(drop);
   }
-  return next;
+  return [...keptEnv, ...next];
 }
 
 let chain: Promise<unknown> = Promise.resolve();

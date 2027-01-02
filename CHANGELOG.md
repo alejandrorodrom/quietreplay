@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - After a save, the popup shows the file name, that it is in Downloads, **Open in viewer**, and **Show in folder**. If hiding was off, it says to review the file before sharing
 - If the tab closed and QuietReplay saved the file, the next popup visit offers **Discard**
-- Recovery checkpoints in IndexedDB are redacted like the ZIP and expire after a day. If the browser restarts, leftover copies are saved as a ZIP and then deleted
+- Recovery checkpoints in IndexedDB are redacted like the ZIP and expire after a day. If the browser restarts, leftover copies wait until you save them or discard them
 - `report.json` uses schema `quietreplay/v2` and includes a machine-readable `coverage` object: when capture started and stopped, why it stopped, whether a size cap dropped notes or bodies, bridge intervals, denied site access, and whether the video is in the file. Files named `quietreplay/v1` still open
 - The saved-files page shows those gaps on the step timeline
 - While recording, the popup can leave the video out of the ZIP
@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The first time you record, QuietReplay asks whether to hide passwords and private details
 - After a save, QuietReplay says if the video stayed in the file, if hiding was off, and if the network list or Copy as curl may contain secrets
 - If Chrome restarts the recorder, QuietReplay restores the notes it still has. The window says some notes may be missing, and the report says what
-- After a browser restart, a recovered ZIP offers **Discard** in the popup
+- After a browser restart, a recovered recording waits in the popup until you save it or choose **Discard**
 - The viewer can open the file that was just saved, or tell you its name and folder if it cannot
 
 ### Changed
@@ -84,6 +84,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Hiding covers base64 text bodies, multipart forms, `csrf` fields, JWTs in the URL path, `X-Signature` and `X-Otp`, and labeled Peru DNI and mobile numbers
 - `report.json` coverage can be `null` when a file was assembled without a live session. A bodies cap is reported as dropped bodies, not as a trimmed start
 - Settings no longer tells you to uncheck a box that lives only in the popup. Warning text uses a visible notice style. Timeline gaps show their time and length
+- The last screenshot of **Stop and save** is taken while hiding can still cover fields, including frames and closed shadow roots
+- Restarting QuietReplay no longer claims that a size cap or a missing screenshot trimmed the session
+- If organization policy asks for a review before sharing, the copy that reaches Downloads is the reviewed copy, and **Save together** waits for that review
+- A share copy rewrites the readable report and the file hashes. The status line lists what the copy contains
+- After a browser restart, a recovered recording waits until you save it or discard it
+- Screenshots cover password fields even when hiding is off. An unlabeled Peru RUC or Brazil CPF stays visible; labeled values are still covered
 
 ## [2.1.1] - 2026-11-26
 

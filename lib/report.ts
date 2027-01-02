@@ -236,7 +236,7 @@ export async function buildReport(
     notHidden: notHiddenNotes(reportDraftFiles(opts), locale, opts.coverage),
   };
 
-  const md = buildMarkdown(report, locale, custom, obfuscate);
+  const md = renderReportMarkdown(report, locale, custom, obfuscate);
   await mapInChunks(events, 200, () => null);
   return { report, markdown: md };
 }
@@ -261,9 +261,23 @@ function notHiddenNotes(
   if (files.video || coverage?.videoIncluded) {
     notes.push(t(locale, 'reportNotHiddenVideo'));
   }
-  notes.push(t(locale, 'reportNotHiddenIframes'));
-  notes.push(t(locale, 'reportNotHiddenShadow'));
+  if (coverage?.unrecordedFrames?.length) {
+    notes.push(t(locale, 'reportNotHiddenIframes'));
+  }
+  if (files.screenshots.length) {
+    notes.push(t(locale, 'reportNotHiddenShadow'));
+  }
   return notes;
+}
+
+/** Rebuild the readable report after a share copy changes the file list. */
+export function renderReportMarkdown(
+  report: ReportJson,
+  locale: Locale,
+  custom: CustomRedactionRule[] = [],
+  obfuscate = report.redaction.enabled,
+): string {
+  return buildMarkdown(report, locale, custom, obfuscate);
 }
 
 function formatGapSeconds(ms: number): string {
@@ -315,11 +329,11 @@ function buildMarkdown(
     }
     lines.push(
       `- ${
-        report.coverage.truncated && report.coverage.dropped
-          ? report.coverage.dropped === 'bodies'
+        report.coverage.truncated && report.coverage.dropped === 'start'
+          ? t(locale, 'reportCoverageTruncated')
+          : report.coverage.truncated && report.coverage.dropped === 'bodies'
             ? t(locale, 'reportCoverageBodiesDropped')
-            : t(locale, 'reportCoverageTruncated')
-          : t(locale, 'reportCoverageComplete')
+            : t(locale, 'reportCoverageComplete')
       }`,
     );
     if (report.coverage.videoLost) {

@@ -53,10 +53,15 @@ export function mergeCheckpointEvents(
 export function restoreBufferFromCheckpoint(
   storedEvents: CapturedEvent[],
   notes: CapturedEvent[] = [],
+  shots: CapturedEvent[] = [],
 ): CircularBuffer {
   const buffer = new CircularBuffer();
   for (const event of mergeCheckpointEvents(storedEvents, notes)) {
+    if (event.kind === 'screenshot') continue;
     buffer.push(event);
+  }
+  for (const shot of shots) {
+    if (shot.kind === 'screenshot') buffer.push(shot);
   }
   return buffer;
 }

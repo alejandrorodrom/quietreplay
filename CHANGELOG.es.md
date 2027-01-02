@@ -13,7 +13,7 @@ y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 - Tras guardar, la ventana muestra el nombre del archivo, que está en Descargas, **Abrir en el visor** y **Mostrar en la carpeta**. Si ocultar estaba apagado, pide revisar el archivo antes de compartirlo
 - Si se cerró la pestaña y QuietReplay guardó el archivo, la siguiente visita a la ventana ofrece **Descartar**
-- Los puntos de recuperación en IndexedDB se ocultan igual que el ZIP y caducan al cabo de un día. Si el navegador se reinicia, las copias que quedan se guardan como ZIP y después se borran
+- Los puntos de recuperación en IndexedDB se ocultan igual que el ZIP y caducan al cabo de un día. Si el navegador se reinicia, las copias que quedan esperan a que las guardes o las descartes
 - `report.json` usa el esquema `quietreplay/v2` e incluye un objeto `coverage` legible por máquina: cuándo empezó y paró la captura, por qué se detuvo, si un límite quitó notas o cuerpos, los intervalos con el puente conectado, el acceso denegado a un sitio y si el video está en el archivo. Los archivos `quietreplay/v1` se siguen abriendo
 - La página de archivos guardados muestra esos huecos en la línea de pasos
 - Mientras se graba, la ventana puede dejar el video fuera del ZIP
@@ -21,7 +21,7 @@ y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 - La primera vez que grabas, QuietReplay pregunta si quieres ocultar contraseñas y datos privados
 - Después de guardar, QuietReplay dice si el video quedó en el archivo, si ocultar estaba apagado y si la lista de red o Copiar como curl pueden contener secretos
 - Si Chrome reinicia el grabador, QuietReplay recupera las notas que aún tiene. La ventana dice que puede que falten notas, y el informe indica qué
-- Tras reiniciar el navegador, un ZIP recuperado ofrece **Descartar** en la ventana
+- Tras reiniciar el navegador, una grabación recuperada espera en la ventana hasta que la guardes o elijas **Descartar**
 - El visor puede abrir el archivo que se acaba de guardar, o dice su nombre y carpeta si no puede
 
 ### Cambiado
@@ -84,6 +84,12 @@ y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 - Ocultar cubre cuerpos de texto en base64, formularios multipart, campos `csrf`, JWT en la ruta de la URL, `X-Signature` y `X-Otp`, y el DNI y los móviles de Perú cuando van etiquetados
 - En `report.json`, `coverage` puede ser `null` si el archivo se armó sin una sesión en vivo. Un límite de cuerpos se informa como cuerpos quitados, no como inicio recortado
 - Ajustes ya no pide desmarcar una casilla que solo está en la ventana. Los avisos se ven como avisos. Los huecos de la línea muestran su tiempo y su duración
+- La última captura de **Detener y guardar** se toma mientras ocultar aún puede tapar campos, también en marcos y shadow DOM cerrado
+- Reiniciar QuietReplay ya no dice que un límite de tamaño o una captura que falta recortó la sesión
+- Si la política pide revisar antes de compartir, la copia que llega a Descargas es la revisada, y **Guardar juntas** espera esa revisión
+- Una copia para compartir reescribe el informe legible y los hashes. El aviso dice qué contiene la copia
+- Tras reiniciar el navegador, una grabación recuperada espera a que la guardes o la descartes
+- Las capturas tapan los campos de contraseña aunque ocultar esté apagado. Un RUC de Perú o un CPF de Brasil sin etiqueta se dejan visibles; los valores etiquetados se siguen tapando
 
 ## [2.1.1] - 2026-11-26
 

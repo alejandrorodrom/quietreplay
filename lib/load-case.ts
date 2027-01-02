@@ -62,7 +62,32 @@ export function isQuietReplayReport(value: unknown): value is ReportJson {
   if (r.schema !== 'quietreplay/v1' && r.schema !== 'quietreplay/v2') {
     return false;
   }
-  return hasReportShape(r);
+  if (!hasReportShape(r)) return false;
+  if (r.schema === 'quietreplay/v2') return reportMatchesV2(r);
+  return true;
+}
+
+function reportMatchesV2(r: Record<string, unknown>): boolean {
+  if (typeof r.createdAt !== 'string' || typeof r.extensionVersion !== 'string') {
+    return false;
+  }
+  if (!r.environment || typeof r.environment !== 'object') return false;
+  if (!r.window || typeof r.window !== 'object') return false;
+  if (!r.summary || typeof r.summary !== 'object') return false;
+  if (!Array.isArray(r.errors) || !Array.isArray(r.failedRequests) || !Array.isArray(r.steps)) {
+    return false;
+  }
+  const files = r.files as Record<string, unknown>;
+  if (files.har !== null && typeof files.har !== 'string') return false;
+  if (files.video !== null && typeof files.video !== 'string') return false;
+  if (r.coverage != null) {
+    if (typeof r.coverage !== 'object') return false;
+    const coverage = r.coverage as Record<string, unknown>;
+    if (typeof coverage.startedAt !== 'string' || typeof coverage.stoppedAt !== 'string') {
+      return false;
+    }
+  }
+  return true;
 }
 
 function mimeForPath(path: string): string {

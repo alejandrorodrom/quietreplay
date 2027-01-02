@@ -43,7 +43,7 @@ export function saveNotices(opts: {
   }
   if (!opts.hidingEnabled) {
     notices.push('hiding-off');
-    if (opts.hasHar || opts.captureBodies) notices.push('har-plain');
+    if (opts.hasHar) notices.push('har-plain');
   }
   return notices;
 }

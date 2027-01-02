@@ -85,9 +85,10 @@ test('popup, options, and review-before-share viewer', async () => {
     await expect(viewer.locator('#network-list li')).not.toHaveCount(0);
     await viewer.check('#review-confirm');
     await viewer.click('#review-save');
-    await expect(viewer.locator('#review-status')).toContainText('Copy saved', {
-      timeout: 10_000,
-    });
+    await expect(viewer.locator('#review-status')).toContainText(
+      /Copy saved|Copia guardada/,
+      { timeout: 10_000 },
+    );
   } finally {
     await context.close();
     await unlink(zipPath).catch(() => undefined);

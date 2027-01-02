@@ -6,7 +6,7 @@ This is a component sketch for QuietReplay 2.1.2. It is not a certification.
 
 ## Page MAIN world
 
-A hostile page can forge, drop, or replay console, network, and error notes. Those notes stay marked untrusted. The handshake key is delivered to MAIN and cannot stay secret there. Each injection gets a new channel and nonce. A sequence jump larger than 10,000 is rejected, so one huge `seq` cannot freeze later notes. If page notes stop arriving, coverage records that the page capture was cut.
+A hostile page can forge, drop, or replay console, network, and error notes. Those notes stay marked untrusted and do not have integrity against a hostile page. The handshake key is delivered to MAIN and cannot stay secret there. The boot hook is non-configurable and runs once. Page notes use `dispatchEvent` from a clean `about:blank` realm when that iframe can be created. Each injection gets a new channel and nonce. A sequence jump larger than 10,000 is rejected, so one huge `seq` cannot freeze later notes. If page notes stop arriving, coverage records that the page capture was cut.
 
 ## Isolated bridge
 
@@ -18,7 +18,7 @@ Recovery checkpoints in IndexedDB `quietreplay` are redacted when hiding is on a
 
 ## Saved file
 
-Optional hiding covers common secrets. Screenshots cover fields on the image; if covering fails, the screenshot is dropped. The video is never covered. `manifest.json` lists SHA-256 hashes of the files. **Review before sharing** reports what the open file contains. If policy sets `requireReviewBeforeShare`, Downloads waits until that review is saved.
+Optional hiding covers common secrets. Screenshots cover fields on the image; if covering fails, the screenshot is dropped. The video is never covered. `manifest.json` lists SHA-256 hashes of the files. **Review before sharing** reports what the open file contains. If policy sets `requireReviewBeforeShare`, Downloads waits until that review is saved, and the file that is downloaded is the reviewed copy.
 
 ## Out of scope
 

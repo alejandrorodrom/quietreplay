@@ -334,7 +334,11 @@ export function captureKey(
 ): string | undefined {
   if (!key || MODIFIER_ONLY.has(key)) return undefined;
   const printable = key.length === 1;
-  if (inputType === 'password' && printable) return '*';
+  // Passwords stay covered even when hiding is off. An unknown closed host
+  // is treated as a password field.
+  if ((inputType === 'password' || inputType === 'unknown') && printable) {
+    return '*';
+  }
   return key;
 }
 
@@ -387,12 +391,18 @@ export function maybeMaskKey(
 ): string | undefined {
   if (!key) return undefined;
   if (key.length !== 1) return key;
-  if (inputType === 'password') return '*';
+  if (inputType === 'password' || inputType === 'unknown') return '*';
   if (!obfuscate) return key;
-  if (inputType === 'unknown') return '*';
   // Fail closed: an unclassified target may be a field inside a closed shadow root.
   if (inputType === undefined) return '*';
-  if (NON_TEXT_INPUT.has(inputType)) return key;
+  if (
+    NON_TEXT_INPUT.has(inputType) ||
+    inputType === 'button' ||
+    inputType === 'page' ||
+    inputType === 'link'
+  ) {
+    return key;
+  }
   return '*';
 }
 
@@ -422,25 +432,33 @@ export function keydownFieldTypeOrUnknown(
  * Field type for a keydown, including a closed shadow host whose inner field
  * never appears on composedPath().
  */
+function nonFieldKeyType(el: Element): string | undefined {
+  if (el === el.ownerDocument?.body || el === el.ownerDocument?.documentElement) {
+    return 'page';
+  }
+  if (
+    el instanceof HTMLButtonElement ||
+    el.tagName === 'BUTTON' ||
+    el.getAttribute('role') === 'button'
+  ) {
+    return 'button';
+  }
+  if (el instanceof HTMLAnchorElement || el.tagName === 'A') return 'link';
+  return undefined;
+}
+
 export function keydownFieldTypeFromEvent(ev: Event): string | undefined {
   const el = eventElement(ev);
   const known = keydownFieldTypeOrUnknown(el);
   if (known) return known;
   if (!el) return undefined;
+  const open = nonFieldKeyType(el);
+  if (open) return open;
   const path = typeof ev.composedPath === 'function' ? ev.composedPath() : [];
   const first = path.find((node): node is Element => node instanceof Element);
   // Closed shadow retargets the event to the host; the real field is hidden.
   if (first === el && (el === ev.target || isClosedShadowHost(el))) {
-    if (
-      el !== el.ownerDocument?.body &&
-      el !== el.ownerDocument?.documentElement &&
-      !(el instanceof HTMLButtonElement) &&
-      !(el instanceof HTMLAnchorElement) &&
-      el.tagName !== 'BUTTON' &&
-      el.tagName !== 'A'
-    ) {
-      return 'unknown';
-    }
+    if (!nonFieldKeyType(el)) return 'unknown';
   }
   if (isClosedShadowHost(el)) return 'unknown';
   return undefined;

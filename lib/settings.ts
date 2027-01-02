@@ -105,14 +105,31 @@ export function applyManagedSettings(
   };
 }
 
+const MANAGED_READ_MS = 2000;
+
 async function readManaged(): Promise<{
   managed: ManagedPolicy;
   failed: boolean;
 }> {
   try {
-    if (!chrome.storage?.managed) return { managed: {}, failed: false };
-    const raw = (await chrome.storage.managed.get(null)) as Record<string, unknown>;
-    return { managed: parseManaged(raw), failed: false };
+    if (!chrome.storage?.managed) {
+      return { managed: { ...RESTRICTIVE_MANAGED }, failed: true };
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const raw = await Promise.race([
+        chrome.storage.managed.get(null) as Promise<Record<string, unknown>>,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error('managed-timeout')),
+            MANAGED_READ_MS,
+          );
+        }),
+      ]);
+      return { managed: parseManaged(raw), failed: false };
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   } catch {
     return { managed: { ...RESTRICTIVE_MANAGED }, failed: true };
   }

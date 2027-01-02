@@ -13,7 +13,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "test:e2e": "playwright test tests/e2e/classic.spec.ts",
+    "test:e2e": "playwright test tests/e2e/classic.spec.ts tests/e2e/round5-ui.spec.ts tests/e2e/round6.spec.ts",
     "test:e2e:external": "playwright test tests/e2e/external.spec.ts",
     "check:no-network": "tsx scripts/check-no-network.ts",
     "check:license-headers": "tsx scripts/check-license-headers.ts",

@@ -82,9 +82,13 @@ function redactHighEntropyTokens(text: string): string {
 }
 
 function foldFullwidth(text: string): string {
-  return text.replace(/[\uFF01-\uFF5E]/g, (ch) =>
-    String.fromCharCode(ch.charCodeAt(0) - 0xfee0),
-  ).replace(/\u3000/g, ' ');
+  return text
+    .replace(/[\uFF01-\uFF5E]/g, (ch) =>
+      String.fromCharCode(ch.charCodeAt(0) - 0xfee0),
+    )
+    .replace(/\u3000/g, ' ')
+    .replace(/[\u201C\u201D\uFF02]/g, '"')
+    .replace(/[\u2018\u2019]/g, "'");
 }
 
 function maybeInflateSaml(decoded: string): string | null {
@@ -277,8 +281,9 @@ export function redactJsonString(
   raw: string,
   customRules: CustomRedactionRule[] = [],
 ): string {
+  const folded = foldFullwidth(raw);
   try {
-    const parsed = JSON.parse(raw) as unknown;
+    const parsed = JSON.parse(folded) as unknown;
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       return JSON.stringify(
         redactJsonObject(parsed as Record<string, unknown>, customRules),
@@ -292,7 +297,7 @@ export function redactJsonString(
   } catch {
     // fall through
   }
-  return redactText(raw, customRules);
+  return redactText(folded, customRules);
 }
 
 function looksLikeXml(raw: string, mime: string): boolean {
@@ -373,12 +378,15 @@ function redactXml(raw: string, customRules: CustomRedactionRule[]): string {
   );
   out = redactSensitiveXmlBlocks(out);
   out = out.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_full, inner: string) => {
-    const trimmed = inner.trim();
-    const redacted =
+    const trimmed = foldFullwidth(inner).trim();
+    let redacted =
       (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
       (trimmed.startsWith('[') && trimmed.endsWith(']'))
         ? redactJsonString(inner, customRules)
         : redactText(inner, customRules);
+    redacted = redacted.replace(/\{[\s\S]*\}|\[[\s\S]*\]/g, (chunk) =>
+      redactJsonString(chunk, customRules),
+    );
     return `<![CDATA[${redacted}]]>`;
   });
   let prev = '';
@@ -395,10 +403,11 @@ function redactXml(raw: string, customRules: CustomRedactionRule[]): string {
 }
 
 function looksLikeForm(raw: string): boolean {
-  if (!raw || raw.includes('{') || !raw.includes('=')) {
+  const folded = foldFullwidth(raw);
+  if (!folded || folded.includes('{') || !folded.includes('=')) {
     return false;
   }
-  const compact = raw.replace(/\s+/g, '');
+  const compact = folded.replace(/\s+/g, '');
   return /^[^=&]+=[^&]*(?:&[^=&]+=[^&]*)*$/.test(compact);
 }
 
@@ -411,7 +420,8 @@ export function redactParamString(
   raw: string,
   customRules: CustomRedactionRule[] = [],
 ): string {
-  const params = new URLSearchParams(raw);
+  const folded = foldFullwidth(raw);
+  const params = new URLSearchParams(folded);
   const out = new URLSearchParams();
   for (const [k, v] of params.entries()) {
     const key = foldFullwidth(k);
@@ -473,14 +483,15 @@ export function redactBody(
     return redacted === decoded ? raw : encodeBase64Utf8(redacted);
   }
   const mime = (contentType ?? '').toLowerCase().split(';')[0]!.trim();
-  if (mime === 'multipart/form-data' || /^--+[^\n]+\r?\nContent-Disposition:/i.test(raw)) {
-    return redactMultipart(raw, customRules);
+  const folded = foldFullwidth(raw);
+  if (mime === 'multipart/form-data' || /^--+[^\n]+\r?\nContent-Disposition:/i.test(folded)) {
+    return redactMultipart(folded, customRules);
   }
   if (
     mime === 'application/x-www-form-urlencoded' ||
-    (!mime && looksLikeForm(raw))
+    (!mime && looksLikeForm(folded))
   ) {
-    return redactFormBody(raw, customRules);
+    return redactFormBody(folded, customRules);
   }
   if (looksLikeXml(raw, mime)) {
     return redactXml(raw, customRules);
@@ -584,28 +595,28 @@ function redactNestedValue(
   if (/^https?:\/\//i.test(value) || (value.includes('?') && value.includes('='))) {
     return redactUrl(value, customRules);
   }
-  if (/^[^=&\s]+=/.test(value) && value.includes('=')) {
+  const asB64Early = decodeBase64Utf8(value.replace(/ /g, '+'));
+  if (
+    asB64Early &&
+    (asB64Early.trim().startsWith('{') ||
+      asB64Early.trim().startsWith('[') ||
+      asB64Early.trim().startsWith('<') ||
+      /SAML|password|token/i.test(asB64Early))
+  ) {
+    const redacted = redactBody(
+      asB64Early,
+      asB64Early.trim().startsWith('<') ? 'application/xml' : undefined,
+      customRules,
+    );
+    if (redacted !== asB64Early) return encodeBase64Utf8(redacted);
+    return REDACTED;
+  }
+  if (/^[A-Za-z][A-Za-z0-9_.-]*=/.test(value) && /(?:^|&)[A-Za-z][A-Za-z0-9_.-]*=/.test(value)) {
     return redactParamString(value, customRules);
   }
   if (/%[0-9A-Fa-f]{2}/.test(value)) {
     const decoded = decodeRepeated(value);
     if (decoded !== value) return redactNestedValue(decoded, customRules);
-  }
-  const asB64 = decodeBase64Utf8(value.replace(/ /g, '+'));
-  if (
-    asB64 &&
-    (asB64.trim().startsWith('{') ||
-      asB64.trim().startsWith('[') ||
-      asB64.trim().startsWith('<') ||
-      /SAML|password|token/i.test(asB64))
-  ) {
-    const redacted = redactBody(
-      asB64,
-      asB64.trim().startsWith('<') ? 'application/xml' : undefined,
-      customRules,
-    );
-    if (redacted !== asB64) return encodeBase64Utf8(redacted);
-    return REDACTED;
   }
   return redactText(value, customRules);
 }

@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   deleteAllShots,
+  deleteExpiredShots,
   deleteShotsForTab,
   loadShotsForTab,
   mergeShots,
@@ -145,6 +146,12 @@ describe('shot store idb', () => {
     ]);
     await deleteAllShots();
     expect(await loadShotsForTab(8, 'tok')).toEqual([]);
+  });
+
+  it('drops screenshots older than the recovery TTL', async () => {
+    await saveShot(3, 'tok', shot('s-old', 1));
+    await deleteExpiredShots(Date.now() + 1_000, 1);
+    expect(await loadShotsForTab(3, 'tok')).toEqual([]);
   });
 
   it('no-ops when IndexedDB is missing', async () => {

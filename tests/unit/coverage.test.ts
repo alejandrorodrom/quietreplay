@@ -72,7 +72,7 @@ describe('coverage', () => {
       },
     );
     const gaps = coverageGaps(coverage, new Date(0).toISOString());
-    expect(gaps.some((g) => g.kind === 'truncated')).toBe(true);
+    expect(gaps.some((g) => g.kind === 'truncated')).toBe(false);
     expect(gaps.some((g) => g.kind === 'denied')).toBe(true);
     expect(gaps.some((g) => g.kind === 'bridge')).toBe(true);
     expect(coverage.network).toBe('off');

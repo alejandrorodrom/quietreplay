@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Closed shadow fixture</title>
+  </head>
+  <body>
+    <h1>Closed shadow</h1>
+    <div id="host"></div>
+    <iframe id="child" title="child" srcdoc="<input id='inner' type='password' />"></iframe>
+    <p id="status">idle</p>
+    <script>
+      const host = document.getElementById('host');
+      const root = host.attachShadow({ mode: 'closed' });
+      const input = document.createElement('input');
+      input.id = 'secret';
+      input.type = 'password';
+      root.append(input);
+      input.addEventListener('keydown', () => {
+        document.getElementById('status').textContent = 'typed';
+      });
+      window.focusSecret = () => input.focus();
+    </script>
+  </body>
+</html>

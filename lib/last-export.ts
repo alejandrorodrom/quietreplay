@@ -18,6 +18,7 @@ export const LAST_EXPORT_TTL_MS = 24 * 60 * 60 * 1000;
 const DB_NAME = 'quietreplay-export';
 const STORE = 'last';
 const KEY = 'current';
+const REVIEWED_KEY = 'reviewed';
 
 function hasIdb(): boolean {
   return typeof indexedDB !== 'undefined';
@@ -96,6 +97,42 @@ export async function deleteLastExport(): Promise<void> {
   try {
     const tx = db.transaction(STORE, 'readwrite');
     await idbReq(tx.objectStore(STORE).delete(KEY));
+    await idbReq(tx.objectStore(STORE).delete(REVIEWED_KEY));
+  } finally {
+    db.close();
+  }
+}
+
+export async function saveReviewedExport(row: LastExport): Promise<void> {
+  if (!hasIdb()) return;
+  const db = await openDb();
+  try {
+    const tx = db.transaction(STORE, 'readwrite');
+    await idbReq(
+      tx.objectStore(STORE).put(
+        { ...row, savedAt: typeof row.savedAt === 'number' ? row.savedAt : nowMs() },
+        REVIEWED_KEY,
+      ),
+    );
+  } finally {
+    db.close();
+  }
+}
+
+export async function loadReviewedExport(
+  ttlMs = LAST_EXPORT_TTL_MS,
+  now = nowMs(),
+): Promise<LastExport | undefined> {
+  if (!hasIdb()) return undefined;
+  const db = await openDb();
+  try {
+    const tx = db.transaction(STORE, 'readonly');
+    const row = (await idbReq(tx.objectStore(STORE).get(REVIEWED_KEY))) as
+      | LastExport
+      | undefined;
+    if (!row) return undefined;
+    if (!row.savedAt || now - row.savedAt > ttlMs) return undefined;
+    return row;
   } finally {
     db.close();
   }

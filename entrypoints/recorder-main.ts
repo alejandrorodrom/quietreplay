@@ -23,8 +23,8 @@ export default defineUnlistedScript(() => {
     __quietreplay_main?: boolean;
     __quietreplay_stop_main?: () => void;
   };
-  w.__quietreplay_stop_main?.();
   if (w.__quietreplay_main) return;
+  w.__quietreplay_stop_main?.();
 
   let stopped = false;
   let ready = false;
@@ -36,7 +36,37 @@ export default defineUnlistedScript(() => {
   const abort = new AbortController();
   const pending: Record<string, unknown>[] = [];
   const MAX_PENDING = 500;
-  const nativeDispatch = EventTarget.prototype.dispatchEvent;
+  const native = (() => {
+    try {
+      const iframe = document.createElement('iframe');
+      iframe.setAttribute('aria-hidden', 'true');
+      iframe.setAttribute('src', 'about:blank');
+      iframe.style.cssText = 'display:none;width:0;height:0;border:0';
+      const root = document.documentElement || document.body;
+      root?.appendChild(iframe);
+      const win = iframe.contentWindow as unknown as {
+        EventTarget?: { prototype?: { dispatchEvent?: typeof EventTarget.prototype.dispatchEvent } };
+        CustomEvent?: typeof CustomEvent;
+      } | null;
+      const dispatch = win?.EventTarget?.prototype?.dispatchEvent;
+      const CE = win?.CustomEvent;
+      iframe.remove();
+      return {
+        dispatch:
+          typeof dispatch === 'function'
+            ? dispatch
+            : EventTarget.prototype.dispatchEvent,
+        CustomEvent: typeof CE === 'function' ? CE : CustomEvent,
+      };
+    } catch {
+      return {
+        dispatch: EventTarget.prototype.dispatchEvent,
+        CustomEvent,
+      };
+    }
+  })();
+  const nativeDispatch = native.dispatch;
+  const NativeCustomEvent = native.CustomEvent;
 
   const emit = (payload: Record<string, unknown>) => {
     if (stopped) return;
@@ -51,7 +81,7 @@ export default defineUnlistedScript(() => {
       if (stopped) return;
       nativeDispatch.call(
         document,
-        new CustomEvent(pageEventChannel(channelId), {
+        new NativeCustomEvent(pageEventChannel(channelId), {
           detail: { body, mac },
         }),
       );
@@ -73,12 +103,16 @@ export default defineUnlistedScript(() => {
     for (const item of queued) emit(item);
   };
 
-  Object.defineProperty(window, '__quietreplay_boot', {
-    value: boot,
-    configurable: true,
-    enumerable: false,
-    writable: false,
-  });
+  try {
+    Object.defineProperty(window, '__quietreplay_boot', {
+      value: boot,
+      configurable: false,
+      enumerable: false,
+      writable: false,
+    });
+  } catch {
+    /* the page locked the boot property */
+  }
 
   const serializeArg = (arg: unknown): string => {
     try {
@@ -616,8 +650,11 @@ export default defineUnlistedScript(() => {
     stopped = true;
     abort.abort();
     try {
-      delete (window as unknown as { __quietreplay_boot?: unknown })
-        .__quietreplay_boot;
+      const desc = Object.getOwnPropertyDescriptor(window, '__quietreplay_boot');
+      if (desc?.configurable) {
+        delete (window as unknown as { __quietreplay_boot?: unknown })
+          .__quietreplay_boot;
+      }
     } catch {
       /* ignore */
     }
