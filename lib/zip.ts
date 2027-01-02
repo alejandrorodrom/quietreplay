@@ -210,6 +210,7 @@ function mapEvent(
         stack: e.stack
           ? maybeRedactConsoleArg(obfuscate, e.stack, custom)
           : undefined,
+        pageWorld: e.pageWorld === true ? true : undefined,
       };
     case 'error':
       return {
@@ -222,6 +223,7 @@ function mapEvent(
         source: e.source
           ? maybeRedactConsoleArg(obfuscate, e.source, custom)
           : undefined,
+        pageWorld: e.pageWorld === true ? true : undefined,
       };
     case 'network':
       return {
@@ -260,6 +262,7 @@ function mapEvent(
         responseEncoding: e.responseEncoding,
         size: e.size,
         resourceType: e.resourceType,
+        pageWorld: e.pageWorld === true ? true : undefined,
       };
     case 'click':
     case 'keydown':
@@ -281,6 +284,7 @@ function mapEvent(
         t: e.t,
         url: maybeRedactUrl(obfuscate, e.url, custom),
         title: maybeRedactText(obfuscate, e.title, custom),
+        pageWorld: e.pageWorld === true ? true : undefined,
       };
     default:
       return { kind: e.kind, t: e.t };

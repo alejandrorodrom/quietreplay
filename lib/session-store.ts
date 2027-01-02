@@ -25,14 +25,29 @@ export type PersistedSession = {
   networkBodyChars: number;
   interrupted: boolean;
   videoWanted: boolean;
+  /** Epoch ms when this checkpoint was last written. */
+  savedAt: number;
+  handshakeNonce?: string;
 };
 
 const DB_NAME = 'quietreplay';
 const STORE = 'sessions';
+/** Checkpoints older than this are treated as orphans. */
+export const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const memory = new Map<number, PersistedSession>();
+let chain: Promise<unknown> = Promise.resolve();
 
 function hasIdb(): boolean {
   return typeof indexedDB !== 'undefined';
+}
+
+function enqueue<T>(op: () => Promise<T>): Promise<T> {
+  const run = chain.then(op, op);
+  chain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
 }
 
 function openDb(): Promise<IDBDatabase> {
@@ -56,8 +71,43 @@ function idbReq<T>(req: IDBRequest<T>): Promise<T> {
   });
 }
 
-export async function saveSession(session: PersistedSession): Promise<void> {
-  memory.set(session.tabId, session);
+function isQuotaError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const name = 'name' in err ? String((err as { name: unknown }).name) : '';
+  const message =
+    'message' in err ? String((err as { message: unknown }).message) : '';
+  return (
+    name === 'QuotaExceededError' ||
+    name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    /quota/i.test(message)
+  );
+}
+
+function shrinkForQuota(session: PersistedSession): PersistedSession {
+  const events = session.events.filter((e) => e.kind !== 'screenshot');
+  return {
+    ...session,
+    events,
+    bodies: [],
+    networkBodyChars: 0,
+    coverage: {
+      ...session.coverage,
+      truncated: true,
+      dropped: session.coverage.dropped ?? 'bodies',
+      cap: session.coverage.cap ?? 'bodies',
+    },
+  };
+}
+
+export function sessionExpired(
+  session: PersistedSession,
+  now = Date.now(),
+): boolean {
+  if (!session.savedAt) return false;
+  return now - session.savedAt > SESSION_TTL_MS;
+}
+
+async function putSession(session: PersistedSession): Promise<void> {
   if (!hasIdb()) return;
   const db = await openDb();
   try {
@@ -68,45 +118,98 @@ export async function saveSession(session: PersistedSession): Promise<void> {
   }
 }
 
+export async function saveSession(session: PersistedSession): Promise<void> {
+  return enqueue(async () => {
+    const row = { ...session, savedAt: session.savedAt || Date.now() };
+    memory.set(row.tabId, row);
+    try {
+      await putSession(row);
+    } catch (err) {
+      if (!isQuotaError(err)) return;
+      const shrunk = shrinkForQuota(row);
+      memory.set(shrunk.tabId, shrunk);
+      try {
+        await putSession(shrunk);
+      } catch {
+        /* quota still exceeded: keep the in-memory copy */
+      }
+    }
+  });
+}
+
 export async function loadSession(
   tabId: number,
 ): Promise<PersistedSession | undefined> {
-  if (memory.has(tabId)) return memory.get(tabId);
-  if (!hasIdb()) return undefined;
-  const db = await openDb();
-  try {
-    const tx = db.transaction(STORE, 'readonly');
-    const row = await idbReq(tx.objectStore(STORE).get(tabId));
-    return (row as PersistedSession | undefined) ?? undefined;
-  } finally {
-    db.close();
-  }
+  return enqueue(async () => {
+    if (memory.has(tabId)) return memory.get(tabId);
+    if (!hasIdb()) return undefined;
+    const db = await openDb();
+    try {
+      const tx = db.transaction(STORE, 'readonly');
+      const row = await idbReq(tx.objectStore(STORE).get(tabId));
+      return (row as PersistedSession | undefined) ?? undefined;
+    } finally {
+      db.close();
+    }
+  });
 }
 
 export async function loadAllSessions(): Promise<PersistedSession[]> {
-  if (!hasIdb()) return [...memory.values()];
-  const db = await openDb();
-  try {
-    const tx = db.transaction(STORE, 'readonly');
-    const rows = await idbReq(tx.objectStore(STORE).getAll());
-    return (rows as PersistedSession[]) ?? [];
-  } finally {
-    db.close();
-  }
+  return enqueue(async () => {
+    if (!hasIdb()) return [...memory.values()];
+    const db = await openDb();
+    try {
+      const tx = db.transaction(STORE, 'readonly');
+      const rows = await idbReq(tx.objectStore(STORE).getAll());
+      return (rows as PersistedSession[]) ?? [];
+    } finally {
+      db.close();
+    }
+  });
 }
 
 export async function deleteSession(tabId: number): Promise<void> {
-  memory.delete(tabId);
-  if (!hasIdb()) return;
-  const db = await openDb();
-  try {
-    const tx = db.transaction(STORE, 'readwrite');
-    await idbReq(tx.objectStore(STORE).delete(tabId));
-  } finally {
-    db.close();
+  return enqueue(async () => {
+    memory.delete(tabId);
+    if (!hasIdb()) return;
+    const db = await openDb();
+    try {
+      const tx = db.transaction(STORE, 'readwrite');
+      await idbReq(tx.objectStore(STORE).delete(tabId));
+    } finally {
+      db.close();
+    }
+  });
+}
+
+export async function deleteAllSessions(): Promise<void> {
+  return enqueue(async () => {
+    memory.clear();
+    if (!hasIdb()) return;
+    const db = await openDb();
+    try {
+      const tx = db.transaction(STORE, 'readwrite');
+      await idbReq(tx.objectStore(STORE).clear());
+    } finally {
+      db.close();
+    }
+  });
+}
+
+export async function deleteExpiredSessions(
+  now = Date.now(),
+): Promise<number[]> {
+  const rows = await loadAllSessions();
+  const dropped: number[] = [];
+  for (const row of rows) {
+    if (!sessionExpired(row, now)) continue;
+    dropped.push(row.tabId);
+    await deleteSession(row.tabId);
   }
+  return dropped;
 }
 
 export async function clearSessionsForTests(): Promise<void> {
   memory.clear();
+  chain = Promise.resolve();
 }

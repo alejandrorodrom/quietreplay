@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- After a save, the popup shows the file name, that it is in Downloads, **Open in viewer**, and **Show in folder**. If hiding was off, it says to review the file before sharing
+- If the tab closed and QuietReplay saved the file, the next popup visit offers **Discard**
+- Recovery checkpoints in IndexedDB are redacted like the ZIP, expire after a day, and are cleared when the browser restarts
 - `report.json` uses schema `quietreplay/v2` and includes a machine-readable `coverage` object: when capture started and stopped, why it stopped, whether a size cap dropped notes or bodies, bridge intervals, denied site access, and whether the video is in the file. Files named `quietreplay/v1` still open
 - The saved-files page shows those gaps on the step timeline
 - While recording, the popup can leave the video out of the ZIP
@@ -31,9 +34,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Timeline times use the moment recording started, including after a size cap
 - Closing the tab saves the recording and the report says the tab was closed
 - Video and the network list are on unless you turn them off
+- Checkpoints are written at least every 1.5 seconds while notes keep arriving
+- The first hiding question starts recording after the choice, and it appears only when no earlier setting exists
+- **View a saved file** is a full-width button under Record
+- The readable report keeps the real stop reason and notes a QuietReplay restart on its own line
+- Timeline gaps use real times. Unknown lengths are omitted. Site names no longer end in `/*`
 
 ### Fixed
 
+- A busy page can no longer keep the recovery checkpoint from being written
+- An old session no longer comes back after a browser restart because a tab id was reused
+- The page cannot replace the capture channel after the first handshake. Page notes keep the untrusted mark
+- Hiding covers Basic credentials in free text, XML bodies, credential headers, `credentials.value` JSON, URL-encoded query tokens, and `token:` in console lines
 - With “Hide passwords and private details” on, letters typed in text areas and `contenteditable` fields are stored as `*`
 - Form bodies (`application/x-www-form-urlencoded`) and `{name, value}` fields hide values of sensitive keys
 - Console lines and failed requests hide secrets in URLs and in logged JSON objects

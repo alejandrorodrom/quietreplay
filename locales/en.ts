@@ -19,9 +19,9 @@ export const en = {
   videoOff: 'Starting the video…',
   videoError: 'The video could not be recorded. Everything else is still saved.',
   capEvents:
-    'The recording reached 8,000 notes. QuietReplay is still recording and is keeping the latest part of the session.',
+    'The recording reached 8,000 notes. QuietReplay is still recording and is keeping the latest part of the session. If the start matters, save now and record again.',
   capBodies:
-    'The recording reached the limit for saved page data. QuietReplay is still recording. Older request and response bodies were dropped. The notes themselves were kept.',
+    'The recording reached the limit for saved page data. QuietReplay is still recording. Older request and response bodies were dropped. The notes themselves were kept. If the start matters, save now and record again.',
   hidingVideoWarn:
     'Hiding is on, but the video is the screen as you saw it. Leave Include the video unchecked if you will share this file.',
   hidingVideoWarnSettings:
@@ -37,12 +37,21 @@ export const en = {
   saveNoticeHarPlain:
     'The file includes a network list. Authorization, cookies, and API keys may be readable. Copy as curl uses the same text.',
   saveNoticeHidingOff:
-    'Hiding was off, so private details may be readable in the saved file.',
+    'Hiding was off. Review the file before sharing.',
+  savedFile: 'Saved: {file}',
+  savedFolder: 'In Downloads/{folder}',
+  openInViewer: 'Open in viewer',
+  showInFolder: 'Show in folder',
+  tabClosedSaved:
+    'The tab closed, so QuietReplay saved the recording.',
+  discardSave: 'Discard',
   privacyAskTitle: 'Hide passwords and private details?',
   privacyAskBody:
-    'QuietReplay can cover passwords, emails, and other private text in the saved files. The video is still the screen as you saw it. You can change this later in Settings.',
-  privacyAskHide: 'Hide them',
-  privacyAskKeep: 'Leave them visible',
+    'The saved file can include clicks, keys, screenshots, page messages, the network list, and an optional video. QuietReplay can cover passwords, emails, and other private text. The video is still the screen as you saw it. You can change this later in Settings.',
+  privacyAskHide: 'Hide them and record',
+  privacyAskKeep: 'Leave them visible and record',
+  privacyAskNeedChoice:
+    'Choose Hide them or Leave them visible to start recording.',
   interruptedWarn:
     'Chrome restarted QuietReplay while this tab was recording. Notes were restored. The report says what may be missing.',
   includeVideo: 'Include the video',
@@ -113,7 +122,7 @@ export const en = {
   reportCoverageHarPlain:
     'The network list and Copy as curl may include Authorization, cookies, and API keys in clear text.',
   reportCoveragePageWorld:
-    'Network notes, console messages, and page errors come from the page. A hostile page can forge them.',
+    'Network, console, and error notes come from the page.',
   reportCoverageDenied: 'Site access was denied for: {origins}.',
   reportCoverageHidingOn:
     'The private-details filter was applied when this was saved.',
@@ -182,13 +191,18 @@ export const en = {
   viewerCoverageBridge:
     'QuietReplay was not watching the page notes for {duration}s.',
   viewerCoverageDenied:
+    'Site access was denied for {origin}.',
+  viewerCoverageDeniedTimed:
     'Site access was denied for {origin} ({duration}s).',
   viewerCoverageVideoPlain:
     'This file includes a video. Hiding does not cover the video.',
   viewerCoverageInterrupted:
     'Chrome restarted QuietReplay during this recording.',
+  viewerCoverageInterruptedTimed:
+    'Chrome restarted QuietReplay during this recording ({duration}s).',
   viewerCoverageVideoLost:
     'The video could not be recovered after QuietReplay restarted.',
+  viewerGapPrefix: 'Gap: ',
   viewerCoverageHarPlain:
     'The network list and Copy as curl may include Authorization, cookies, and API keys.',
   viewerCoverageLegend: 'Gaps on this timeline',

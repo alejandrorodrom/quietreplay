@@ -30,10 +30,19 @@ export default defineUnlistedScript(() => {
   let captureBodies = false;
   const abort = new AbortController();
   const pending: Record<string, unknown>[] = [];
+  const MAX_PENDING = 500;
+  const handshakeNonce =
+    (window as unknown as { __quietreplay_hs?: string }).__quietreplay_hs ?? '';
+  try {
+    delete (window as unknown as { __quietreplay_hs?: string }).__quietreplay_hs;
+  } catch {
+    /* ignore */
+  }
 
   const emit = (payload: Record<string, unknown>) => {
     if (stopped) return;
     if (!port) {
+      if (pending.length >= MAX_PENDING) pending.shift();
       pending.push(payload);
       return;
     }
@@ -51,17 +60,27 @@ export default defineUnlistedScript(() => {
     ) {
       return;
     }
-    const data = ev.data as { source?: string; captureBodies?: boolean } | null;
-    if (!data || data.source !== 'quietreplay-iso') return;
+    const data = ev.data as {
+      source?: string;
+      captureBodies?: boolean;
+      nonce?: string;
+    } | null;
+    if (!data) return;
+    if (data.source === 'quietreplay-iso-ready') {
+      if (port) return;
+      if (!handshakeNonce || data.nonce !== handshakeNonce) return;
+      window.postMessage(
+        { source: 'quietreplay-main', nonce: handshakeNonce },
+        location.origin && location.origin !== 'null' ? location.origin : '*',
+      );
+      return;
+    }
+    if (data.source !== 'quietreplay-iso') return;
+    if (!handshakeNonce || data.nonce !== handshakeNonce) return;
     const next = ev.ports[0];
     if (!next) return;
-    if (port) {
-      try {
-        port.close();
-      } catch {
-        /* ignore */
-      }
-    }
+    if (port) return;
+    ev.stopImmediatePropagation();
     port = next;
     captureBodies = data.captureBodies === true;
     next.onmessage = (msg) => {
@@ -75,7 +94,16 @@ export default defineUnlistedScript(() => {
     for (const item of pending) next.postMessage(item);
     pending.length = 0;
   };
-  window.addEventListener('message', onHandshake, { signal: abort.signal });
+  window.addEventListener('message', onHandshake, {
+    capture: true,
+    signal: abort.signal,
+  });
+  if (handshakeNonce) {
+    window.postMessage(
+      { source: 'quietreplay-main', nonce: handshakeNonce },
+      location.origin && location.origin !== 'null' ? location.origin : '*',
+    );
+  }
 
   const serializeArg = (arg: unknown): string => {
     try {

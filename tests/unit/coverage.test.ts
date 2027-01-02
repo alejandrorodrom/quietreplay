@@ -32,7 +32,7 @@ describe('coverage', () => {
     expect(coverage.dropped).toBe('start');
     expect(coverage.pageWorldUntrusted).toBe(true);
     expect(coverage.cap).toBe('events');
-    expect(coverage.deniedOrigins).toEqual(['https://example.com/*']);
+    expect(coverage.deniedOrigins).toEqual(['https://example.com']);
     expect(coverage.bridge).toHaveLength(2);
     expect(coverage.videoRedacted).toBe(false);
     expect(coverage.network).toBe('page-fetch-xhr');

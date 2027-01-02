@@ -23,6 +23,7 @@ const saveNoticeEl = document.getElementById('save-notice')!;
 const privacyDialog = document.getElementById('privacy-dialog') as HTMLDialogElement;
 const privacyTitle = document.getElementById('privacy-ask-title')!;
 const privacyBody = document.getElementById('privacy-ask-body')!;
+const privacyNeedChoice = document.getElementById('privacy-need-choice')!;
 const privacyHide = document.getElementById('privacy-hide') as HTMLButtonElement;
 const privacyKeep = document.getElementById('privacy-keep') as HTMLButtonElement;
 const includeVideoField = document.getElementById('include-video-field')!;
@@ -33,8 +34,28 @@ const includeVideoHint = document.getElementById('include-video-hint')!;
 const toggleBtn = document.getElementById('toggle') as HTMLButtonElement;
 const optionsLink = document.getElementById('options') as HTMLAnchorElement;
 const viewerLink = document.getElementById('viewer') as HTMLAnchorElement;
+const viewerLabel = document.getElementById('viewer-label')!;
 const titleEl = document.getElementById('title')!;
+const savedPanel = document.getElementById('saved-panel')!;
+const savedFileEl = document.getElementById('saved-file')!;
+const savedFolderEl = document.getElementById('saved-folder')!;
+const savedHidingEl = document.getElementById('saved-hiding')!;
+const tabClosedSaveEl = document.getElementById('tab-closed-save')!;
+const openViewerBtn = document.getElementById('open-viewer') as HTMLButtonElement;
+const showFolderBtn = document.getElementById('show-folder') as HTMLButtonElement;
+const discardSaveBtn = document.getElementById(
+  'discard-save',
+) as HTMLButtonElement;
 let privacyChoiceMade = false;
+
+type LastSave = {
+  filename: string;
+  folder: string;
+  downloadId: number | null;
+  hidingOff: boolean;
+  tabClosed: boolean;
+  notices: string[];
+};
 
 type StatusResponse = {
   status: TabStatus;
@@ -47,6 +68,7 @@ type StatusResponse = {
   hidingEnabled?: boolean;
   privacyChoiceMade?: boolean;
   lastSaveNotice?: string[];
+  lastSave?: LastSave | null;
   interrupted?: boolean;
 };
 
@@ -58,8 +80,11 @@ function applyLocale(locale: Locale, res: StatusResponse) {
   const { status } = res;
   document.documentElement.lang = locale;
   titleEl.textContent = t(locale, 'appName');
-  const statusKey =
-    status === 'armed'
+  const lastSave = res.lastSave ?? null;
+  const showSaved = !isRecording(status) && Boolean(lastSave);
+  const statusKey = showSaved
+    ? 'statusReady'
+    : status === 'armed'
       ? 'statusArmed'
       : status === 'saving'
         ? 'statusSaving'
@@ -67,8 +92,9 @@ function applyLocale(locale: Locale, res: StatusResponse) {
           ? 'statusReady'
           : 'statusIdle';
   statusTextEl.textContent = t(locale, statusKey);
-  const introKey =
-    status === 'armed'
+  const introKey = showSaved
+    ? 'introReady'
+    : status === 'armed'
       ? 'introArmed'
       : status === 'saving'
         ? 'introSaving'
@@ -76,13 +102,13 @@ function applyLocale(locale: Locale, res: StatusResponse) {
           ? 'introReady'
           : 'introIdle';
   introEl.textContent = t(locale, introKey);
-  statusEl.dataset.state = status;
+  statusEl.dataset.state = showSaved ? 'ready' : status;
   const recording = isRecording(status);
   toggleBtn.dataset.recording = recording ? 'true' : 'false';
   toggleBtn.textContent = t(locale, recording ? 'stopAndSave' : 'arm');
   toggleBtn.disabled = status === 'saving';
   optionsLink.textContent = t(locale, 'openOptions');
-  viewerLink.textContent = t(locale, 'openViewer');
+  viewerLabel.textContent = t(locale, 'openViewer');
   filenameLabel.textContent = t(locale, 'zipFilename');
   filenameHint.textContent = t(locale, 'zipFilenameHint');
   const label = localeEl.previousElementSibling;
@@ -95,16 +121,18 @@ function applyLocale(locale: Locale, res: StatusResponse) {
 
   const showExport = recording && status !== 'saving';
   const videoWillBeIncluded =
-    Boolean(res.videoEnabled) &&
+    Boolean(res.videoActive) &&
     (includeVideoEl.dataset.touched
       ? includeVideoEl.checked
       : !res.hidingEnabled);
-  includeVideoField.hidden = !showExport || !res.videoEnabled;
+  includeVideoField.hidden = !showExport || !res.videoActive;
   (
     includeVideoField.querySelector('label[for="include-video"]') as HTMLLabelElement
   ).textContent = t(locale, 'includeVideo');
-  includeVideoHint.textContent = t(locale, 'includeVideoHint');
-  if (showExport && res.videoEnabled && !includeVideoEl.dataset.touched) {
+  includeVideoHint.textContent = res.hidingEnabled
+    ? t(locale, 'includeVideoHint')
+    : '';
+  if (showExport && res.videoActive && !includeVideoEl.dataset.touched) {
     includeVideoEl.checked = !res.hidingEnabled;
   }
 
@@ -125,12 +153,8 @@ function applyLocale(locale: Locale, res: StatusResponse) {
     hidingVideoWarningEl.textContent = hidingText;
   }
 
-  const hidingOffBits: string[] = [];
-  if (showExport && !res.hidingEnabled) {
-    hidingOffBits.push(t(locale, 'hidingOffWarn'));
-    if (res.settings.captureBodies) hidingOffBits.push(t(locale, 'harPlainWarn'));
-  }
-  const hidingOffText = hidingOffBits.join(' ');
+  const hidingOffText =
+    showExport && !res.hidingEnabled ? t(locale, 'hidingOffWarn') : '';
   if (hidingOffWarningEl.textContent !== hidingOffText) {
     hidingOffWarningEl.textContent = hidingOffText;
   }
@@ -141,25 +165,47 @@ function applyLocale(locale: Locale, res: StatusResponse) {
     interruptedWarningEl.textContent = interruptedText;
   }
 
-  const noticeMap: Record<string, string> = {
-    'video-plain': t(locale, 'saveNoticeVideoPlain'),
-    'video-omitted': t(locale, 'saveNoticeVideoOmitted'),
-    'har-plain': t(locale, 'saveNoticeHarPlain'),
-    'hiding-off': t(locale, 'saveNoticeHidingOff'),
-  };
-  const saveText =
-    status === 'ready' || status === 'idle'
-      ? (res.lastSaveNotice ?? [])
-          .map((key) => noticeMap[key])
-          .filter(Boolean)
-          .join(' ')
+  savedPanel.hidden = !showSaved;
+  if (showSaved && lastSave) {
+    savedFileEl.textContent = `✓ ${t(locale, 'savedFile', { file: lastSave.filename })}`;
+    savedFolderEl.textContent = t(locale, 'savedFolder', {
+      folder: lastSave.folder,
+    });
+    openViewerBtn.textContent = t(locale, 'openInViewer');
+    showFolderBtn.textContent = t(locale, 'showInFolder');
+    showFolderBtn.hidden = lastSave.downloadId == null;
+    savedHidingEl.textContent = lastSave.hidingOff
+      ? t(locale, 'saveNoticeHidingOff')
       : '';
-  if (saveNoticeEl.textContent !== saveText) saveNoticeEl.textContent = saveText;
+    tabClosedSaveEl.textContent = lastSave.tabClosed
+      ? t(locale, 'tabClosedSaved')
+      : '';
+    discardSaveBtn.hidden = !lastSave.tabClosed;
+    discardSaveBtn.textContent = t(locale, 'discardSave');
+    saveNoticeEl.textContent = '';
+  } else {
+    const noticeMap: Record<string, string> = {
+      'video-plain': t(locale, 'saveNoticeVideoPlain'),
+      'video-omitted': t(locale, 'saveNoticeVideoOmitted'),
+      'har-plain': t(locale, 'saveNoticeHarPlain'),
+      'hiding-off': t(locale, 'saveNoticeHidingOff'),
+    };
+    const saveText =
+      status === 'ready' || status === 'idle'
+        ? (res.lastSaveNotice ?? [])
+            .map((key) => noticeMap[key])
+            .filter(Boolean)
+            .slice(0, 1)
+            .join(' ')
+        : '';
+    if (saveNoticeEl.textContent !== saveText) saveNoticeEl.textContent = saveText;
+  }
 
   privacyTitle.textContent = t(locale, 'privacyAskTitle');
   privacyBody.textContent = t(locale, 'privacyAskBody');
   privacyHide.textContent = t(locale, 'privacyAskHide');
   privacyKeep.textContent = t(locale, 'privacyAskKeep');
+  privacyNeedChoice.textContent = t(locale, 'privacyAskNeedChoice');
 
   if (!recording || !res.videoEnabled) {
     videoStatusEl.hidden = true;
@@ -214,45 +260,62 @@ includeVideoEl.addEventListener('change', () => {
   includeVideoEl.dataset.touched = '1';
 });
 
+async function startRecording() {
+  await chrome.runtime.sendMessage({ type: 'qr:toggle' });
+  void prepareStartPermissions();
+}
+
 async function ensurePrivacyChoice(): Promise<boolean> {
   const res = (await chrome.runtime.sendMessage({
     type: 'qr:get-status',
   })) as StatusResponse;
   if (res.settings.privacyChoiceMade) return true;
   privacyDialog.returnValue = '';
+  privacyNeedChoice.hidden = true;
   privacyDialog.showModal();
+  const dialogBottom = privacyDialog.getBoundingClientRect().bottom;
+  document.documentElement.style.minBlockSize = `${Math.ceil(dialogBottom + 12)}px`;
   const choice = await new Promise<string>((resolve) => {
     privacyDialog.addEventListener(
       'close',
-      () => resolve(privacyDialog.returnValue),
+      () => {
+        document.documentElement.style.minBlockSize = '';
+        resolve(privacyDialog.returnValue);
+      },
       { once: true },
     );
   });
   if (choice !== 'hide' && choice !== 'keep') return false;
   await chrome.runtime.sendMessage({
-    type: 'qr:save-settings',
-    patch: {
-      privacyChoiceMade: true,
-      obfuscationEnabled: choice === 'hide',
-    },
+    type: 'qr:start-with-privacy',
+    obfuscationEnabled: choice === 'hide',
   });
   return true;
 }
+
+privacyDialog.addEventListener('cancel', (e) => {
+  e.preventDefault();
+  privacyNeedChoice.hidden = false;
+  privacyDialog.setAttribute(
+    'aria-describedby',
+    'privacy-ask-body privacy-need-choice',
+  );
+  privacyHide.focus();
+});
 
 toggleBtn.addEventListener('click', async () => {
   const recording = toggleBtn.dataset.recording === 'true';
   toggleBtn.disabled = true;
   if (!recording) {
     filenameEl.dataset.touched = '';
+    await chrome.runtime.sendMessage({ type: 'qr:clear-save-notice' });
     if (!privacyChoiceMade) {
       toggleBtn.disabled = false;
       await ensurePrivacyChoice();
       await refresh();
       return;
     }
-    // Fire start first so tabCapture still sees the user gesture.
-    await chrome.runtime.sendMessage({ type: 'qr:toggle' });
-    void prepareStartPermissions();
+    await startRecording();
   } else {
     await chrome.runtime.sendMessage({
       type: 'qr:toggle',
@@ -283,18 +346,37 @@ optionsLink.addEventListener('click', (e) => {
   void chrome.runtime.openOptionsPage();
 });
 
-viewerLink.addEventListener('click', (e) => {
-  e.preventDefault();
+async function openViewer() {
+  await chrome.runtime.sendMessage({ type: 'qr:clear-save-notice' });
   void chrome.tabs.create({
     url: chrome.runtime.getURL('/viewer.html'),
   });
+}
+
+viewerLink.addEventListener('click', (e) => {
+  e.preventDefault();
+  void openViewer();
+});
+
+openViewerBtn.addEventListener('click', () => {
+  void openViewer();
+});
+
+showFolderBtn.addEventListener('click', () => {
+  void chrome.runtime.sendMessage({ type: 'qr:show-save' });
+});
+
+discardSaveBtn.addEventListener('click', async () => {
+  await chrome.runtime.sendMessage({ type: 'qr:discard-save' });
+  await refresh();
 });
 
 void (async () => {
-  const res = await refresh();
-  if (!res.settings.privacyChoiceMade) await ensurePrivacyChoice();
   await refresh();
 })();
-setInterval(() => {
+const poll = window.setInterval(() => {
   void refresh();
 }, 1000);
+window.addEventListener('pagehide', () => {
+  window.clearInterval(poll);
+});

@@ -54,13 +54,13 @@ Graba una página cada vez. El video es el de la pestaña donde pulsaste **Graba
 | **Listo** | En esta pestaña no se está grabando. El texto dice que pulses **Grabar**. |
 | **Grabando…** | QuietReplay está grabando. El texto dice que pulses **Detener y guardar** al terminar. El botón se pone rojo. |
 | **Guardando…** | Se está escribiendo el archivo. El botón no se puede pulsar. |
-| **Guardado** | El archivo está en Descargas. El texto dice que mires allí. |
+| **Guardado** | El archivo está en Descargas. La ventana muestra el nombre, **Abrir en el visor** y **Mostrar en la carpeta**. Si ocultar estaba apagado, pide revisar el archivo antes de compartirlo. |
 
 Mientras grabas aparece **Nombre del archivo**. Puedes cambiarlo. Si lo dejas así, se usa ese nombre. El campo se oculta mientras se guarda.
 
 Si la grabación llega a 8.000 notas, QuietReplay conserva las notas más recientes. Si los datos de la página llegan a su límite, se quitan cuerpos antiguos de petición y respuesta y las notas se quedan. La ventana dice qué límite se alcanzó. El icono de la barra muestra **!** hasta que guardas.
 
-Si **Grabar un video** está activado, aparece **Incluir el video** antes de guardar. Ocultar nunca tapa el video. Si ocultar está activado, la casilla empieza desmarcada y la ventana avisa de que ocultar no tapa el video.
+Si el video se está grabando de verdad, aparece **Incluir el video** antes de guardar. Si el video falló, esa casilla no se muestra. Ocultar nunca tapa el video. Si ocultar está activado, la casilla empieza desmarcada, la ayuda dice **Déjalo apagado**, y la ventana avisa de que ocultar no tapa el video.
 
 Si **Grabar un video** está activado, bajo el botón sale una de estas frases:
 
@@ -70,7 +70,7 @@ Si **Grabar un video** está activado, bajo el botón sale una de estas frases:
 
 **Idioma** es **English** o **Español**. Cambiarlo aquí se guarda al momento. La misma elección está en **Ajustes**, donde igual hay que pulsar **Guardar ajustes**. La primera vez, QuietReplay sigue a Chrome: español si el idioma de Chrome es español, e inglés en los demás casos.
 
-**Ver un archivo guardado** abre la página de [Ver un archivo guardado](#ver-un-archivo-guardado).
+**Ver un archivo guardado** es el botón con borde debajo de **Grabar**. Abre la página de [Ver un archivo guardado](#ver-un-archivo-guardado).
 
 **Ajustes** abre la página de [Ajustes](#ajustes).
 
@@ -108,7 +108,7 @@ La carpeta, el idioma y **Ocultar contraseñas y datos privados** se usan al pul
 | **Idioma** | El de Chrome | English o Español, para QuietReplay y para el informe legible. |
 | **Guardar lo que carga la página** | Activado | Guarda los datos que la página envía y recibe. Apágalo si el archivo quedaría demasiado grande. El archivo sigue anotando que hubo una petición. |
 | **Grabar un video** | Activado | Un video de la página, para verlo después. |
-| **Ocultar contraseñas y datos privados (beta)** | Apagado hasta que elijas | Beta. Tapa contraseñas y datos privados en todos los archivos guardados (incluida la lista de red), y pone borrosos los campos en las capturas. El video es la pantalla tal como la viste. Si esto y **Grabar un video** están activos a la vez, Ajustes dice que ocultar no tapa el video, y que eliges **Incluir el video** en la ventana al detener. |
+| **Ocultar contraseñas y datos privados (beta)** | Apagado hasta que elijas | Beta. La primera vez que pulsas **Grabar**, QuietReplay pregunta. Al elegir, empieza la grabación. Las instalaciones que ya guardaron un ajuste no vuelven a preguntar. Tapa contraseñas y datos privados en todos los archivos guardados (incluida la lista de red), y pone borrosos los campos en las capturas. El video es la pantalla tal como la viste. Si esto y **Grabar un video** están activos a la vez, Ajustes dice que ocultar no tapa el video, y que eliges **Incluir el video** en la ventana al detener. |
 | **Carpeta en Descargas** | `quietreplay` | Los archivos van dentro de esta carpeta. Si la borras, se usa el nombre `quietreplay`. Se quitan las barras. |
 | **Más formas de ocultar** | Vacío | Solo se usa si **Ocultar contraseñas y datos privados** está activado. Se abre solo si ya guardaste algo aquí. |
 
@@ -126,9 +126,9 @@ Si se guardó bien, la página dice **Ajustes guardados**.
 
 ## Qué se graba
 
-El archivo guarda las notas desde **Grabar** hasta **Detener y guardar**. Si la sesión llega a 8.000 notas, QuietReplay sigue grabando y conserva las notas más recientes. Si los datos de la página llegan a su límite, se quitan cuerpos antiguos de petición y respuesta y las notas se quedan. El informe nombra lo que se quitó. Si cierras la pestaña, se guarda la grabación. Si Chrome reinicia QuietReplay mientras una pestaña graba, las notas se recuperan y el informe dice que la sesión se interrumpió.
+El archivo guarda las notas desde **Grabar** hasta **Detener y guardar**. Si la sesión llega a 8.000 notas, QuietReplay sigue grabando y conserva las notas más recientes. Si los datos de la página llegan a su límite, se quitan cuerpos antiguos de petición y respuesta y las notas se quedan. La ventana dice qué límite se alcanzó y, si importa el inicio, que guardes ahora y vuelvas a grabar. El informe nombra lo que se quitó. Si cierras la pestaña, se guarda la grabación. La siguiente vez que abras QuietReplay, dice que se cerró la pestaña y ofrece **Descartar**. Si Chrome reinicia QuietReplay mientras una pestaña graba, las notas se recuperan y el informe dice que la sesión se interrumpió, sin cambiar el motivo por el que paraste. Si la pestaña pasa a otro sitio, QuietReplay guarda la grabación. Si eso ocurre mientras QuietReplay está dormido, guarda la copia de recuperación al despertar; si la pestaña ya no existe, ese guardado es lo que queda.
 
-La primera vez que pulsas **Grabar**, QuietReplay pregunta si quieres ocultar contraseñas y datos privados.
+La primera vez que pulsas **Grabar**, y solo si nunca guardaste esta elección, QuietReplay pregunta si quieres ocultar contraseñas y datos privados. Después de elegir, empieza la grabación. Escape no salta la pregunta.
 
 | Entra | No entra |
 |-------|----------|

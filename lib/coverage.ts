@@ -36,6 +36,8 @@ export type ReportCoverage = {
   hidingEnabled: boolean;
   /** True when the service worker restarted and the in-memory notes were restored. */
   interrupted: boolean;
+  /** When the interruption was first noticed. Null on older files. */
+  interruptedAt?: string | null;
   /** True when a video was recording and could not be recovered. */
   videoLost: boolean;
   /** Network, console and page errors come from the page and can be forged. */
@@ -52,6 +54,7 @@ export type CoverageDraft = {
   captureBodies: boolean;
   interrupted: boolean;
   videoLost: boolean;
+  interruptedAt: number | null;
 };
 
 export function newCoverageDraft(
@@ -68,6 +71,7 @@ export function newCoverageDraft(
     captureBodies,
     interrupted: false,
     videoLost: false,
+    interruptedAt: null,
   };
 }
 
@@ -89,12 +93,18 @@ export function markCapHit(draft: CoverageDraft, cap: CapKind): void {
   if (!draft.cap) draft.cap = cap;
 }
 
-export function markDeniedOrigin(draft: CoverageDraft, origin: string): void {
-  if (!draft.deniedOrigins.includes(origin)) draft.deniedOrigins.push(origin);
+export function originLabel(origin: string): string {
+  return origin.replace(/\/\*$/, '');
 }
 
-export function markInterrupted(draft: CoverageDraft): void {
+export function markDeniedOrigin(draft: CoverageDraft, origin: string): void {
+  const label = originLabel(origin);
+  if (!draft.deniedOrigins.includes(label)) draft.deniedOrigins.push(label);
+}
+
+export function markInterrupted(draft: CoverageDraft, at = Date.now()): void {
   draft.interrupted = true;
+  if (draft.interruptedAt == null) draft.interruptedAt = at;
 }
 
 export function markVideoLost(draft: CoverageDraft): void {
@@ -126,12 +136,16 @@ export function serializeCoverage(
       from: iso(gap.from),
       to: gap.to == null ? null : iso(gap.to),
     })),
-    deniedOrigins: [...draft.deniedOrigins],
+    deniedOrigins: draft.deniedOrigins.map(originLabel),
     network: draft.captureBodies ? 'page-fetch-xhr' : 'off',
     videoIncluded: opts.videoIncluded,
     videoRedacted: false,
     hidingEnabled: opts.hidingEnabled,
     interrupted: Boolean(draft.interrupted),
+    interruptedAt:
+      draft.interrupted && draft.interruptedAt != null
+        ? iso(draft.interruptedAt)
+        : null,
     videoLost: Boolean(draft.videoLost) && !opts.videoIncluded,
     pageWorldUntrusted: true,
   };
@@ -139,7 +153,7 @@ export function serializeCoverage(
 
 export type CoverageGap = {
   t: number;
-  durationMs: number;
+  durationMs: number | null;
   kind: 'truncated' | 'bridge' | 'denied' | 'interrupted' | 'video-lost';
   origin?: string;
 };
@@ -155,16 +169,19 @@ export function coverageGaps(
   const started = Date.parse(coverage.startedAt) || base;
   const stopped = Date.parse(coverage.stoppedAt) || started;
   if (coverage.interrupted) {
+    const at = coverage.interruptedAt
+      ? Date.parse(coverage.interruptedAt)
+      : Number.NaN;
     gaps.push({
-      t: Math.max(0, started - base),
-      durationMs: Math.max(0, stopped - started),
+      t: Math.max(0, (Number.isFinite(at) ? at : started) - base),
+      durationMs: null,
       kind: 'interrupted',
     });
   }
   if (coverage.videoLost) {
     gaps.push({
       t: Math.max(0, started - base),
-      durationMs: Math.max(0, stopped - started),
+      durationMs: null,
       kind: 'video-lost',
     });
   }
@@ -178,9 +195,9 @@ export function coverageGaps(
   for (const origin of coverage.deniedOrigins) {
     gaps.push({
       t: 0,
-      durationMs: Math.max(0, stopped - started),
+      durationMs: null,
       kind: 'denied',
-      origin,
+      origin: originLabel(origin),
     });
   }
   const attached = coverage.bridge

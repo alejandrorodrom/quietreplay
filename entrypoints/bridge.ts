@@ -24,6 +24,7 @@ export default defineUnlistedScript(() => {
       token: string;
       tabId: number;
       captureBodies?: boolean;
+      handshakeNonce?: string;
     };
   };
   w.__quietreplay_stop_bridge?.();
@@ -44,13 +45,22 @@ export default defineUnlistedScript(() => {
     });
   };
 
-  const connectMain = () => {
+  let offered = false;
+  let portOffered = false;
+  const pingMain = () => {
     if (linked) return;
-    try {
-      mainPort?.close();
-    } catch {
-      /* ignore */
+    window.postMessage(
+      { source: 'quietreplay-iso-ready', nonce: cfg.handshakeNonce },
+      handshakeTarget,
+    );
+  };
+
+  const connectMain = () => {
+    if (linked || offered) {
+      pingMain();
+      return;
     }
+    offered = true;
     const channel = new MessageChannel();
     mainPort = channel.port1;
     channel.port1.onmessage = (msg) => {
@@ -59,19 +69,35 @@ export default defineUnlistedScript(() => {
       if (msg.data?.kind === 'hello') return;
       const clean = sanitizePageWorldEvent(msg.data);
       if (!clean) return;
-      send(clean);
+      send({ ...clean, pageWorld: true });
     };
-    // Same-window handshake: pin the page origin so the port is not offered
-    // with a wildcard target. Page scripts on this origin can still see the
-    // message; isolated validation and the report mark cover that.
-    window.postMessage(
-      {
-        source: 'quietreplay-iso',
-        captureBodies: cfg.captureBodies === true,
-      },
-      handshakeTarget,
-      [channel.port2],
-    );
+    // Handshake carries a nonce the page cannot read from the isolated heap.
+    // A hostile page can still observe postMessage; later handshakes are ignored
+    // and every MAIN event stays marked pageWorld.
+    const offer = (ev: MessageEvent) => {
+      if (linked) return;
+      if (ev.source !== window) return;
+      const data = ev.data as { source?: string; nonce?: string } | null;
+      if (!data || data.source !== 'quietreplay-main') return;
+      if (!cfg.handshakeNonce || data.nonce !== cfg.handshakeNonce) return;
+      if (portOffered) return;
+      portOffered = true;
+      ev.stopImmediatePropagation();
+      window.postMessage(
+        {
+          source: 'quietreplay-iso',
+          captureBodies: cfg.captureBodies === true,
+          nonce: cfg.handshakeNonce,
+        },
+        handshakeTarget,
+        [channel.port2],
+      );
+    };
+    window.addEventListener('message', offer, {
+      capture: true,
+      signal: abort.signal,
+    });
+    pingMain();
   };
 
   // MAIN is injected first. Retry only until it answers hello.

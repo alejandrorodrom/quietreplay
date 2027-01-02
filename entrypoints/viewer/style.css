@@ -516,6 +516,10 @@ select {
   background: #000;
 }
 
+#video-player[hidden] {
+  display: none;
+}
+
 .video-empty {
   padding: 2.25rem 1.25rem;
   text-align: center;
@@ -596,6 +600,12 @@ select {
 .timeline li.coverage-gap {
   color: var(--muted);
   font-style: italic;
+  border-left: 3px dashed var(--muted);
+  padding-inline-start: 0.7rem;
+}
+
+#coverage-note span {
+  display: block;
 }
 
 .timeline li,

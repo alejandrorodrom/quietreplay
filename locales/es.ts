@@ -21,9 +21,9 @@ export const es: Record<MessageKey, string> = {
   videoOff: 'Empezando el video…',
   videoError: 'No se pudo grabar el video. El resto sí se guarda.',
   capEvents:
-    'La grabación llegó a 8.000 notas. QuietReplay sigue grabando y conserva el final de la sesión.',
+    'La grabación llegó a 8.000 notas. QuietReplay sigue grabando y conserva el final de la sesión. Si importa el inicio, guarda ahora y vuelve a grabar.',
   capBodies:
-    'La grabación llegó al límite de datos de la página. QuietReplay sigue grabando. Se quitaron cuerpos antiguos de petición y respuesta. Las notas se conservaron.',
+    'La grabación llegó al límite de datos de la página. QuietReplay sigue grabando. Se quitaron cuerpos antiguos de petición y respuesta. Las notas se conservaron. Si importa el inicio, guarda ahora y vuelve a grabar.',
   hidingVideoWarn:
     'Ocultar está activado, pero el video es la pantalla tal como la viste. Deja Incluir el video sin marcar si vas a compartir este archivo.',
   hidingVideoWarnSettings:
@@ -39,12 +39,21 @@ export const es: Record<MessageKey, string> = {
   saveNoticeHarPlain:
     'El archivo incluye una lista de red. Authorization, cookies y claves de API pueden estar legibles. Copiar como curl usa el mismo texto.',
   saveNoticeHidingOff:
-    'Ocultar estaba apagado, así que puede haber datos privados legibles en el archivo.',
+    'Ocultar estaba apagado. Revisa el archivo antes de compartirlo.',
+  savedFile: 'Guardado: {file}',
+  savedFolder: 'En Descargas/{folder}',
+  openInViewer: 'Abrir en el visor',
+  showInFolder: 'Mostrar en la carpeta',
+  tabClosedSaved:
+    'Se cerró la pestaña, así que QuietReplay guardó la grabación.',
+  discardSave: 'Descartar',
   privacyAskTitle: '¿Ocultar contraseñas y datos privados?',
   privacyAskBody:
-    'QuietReplay puede tapar contraseñas, correos y otros datos privados en los archivos guardados. El video sigue siendo la pantalla tal como la viste. Puedes cambiarlo después en Ajustes.',
-  privacyAskHide: 'Ocultarlos',
-  privacyAskKeep: 'Dejarlos visibles',
+    'El archivo puede incluir clics, teclas, capturas, mensajes de la página, la lista de red y un video opcional. QuietReplay puede tapar contraseñas, correos y otros datos privados. El video sigue siendo la pantalla tal como la viste. Puedes cambiarlo después en Ajustes.',
+  privacyAskHide: 'Ocultarlos y grabar',
+  privacyAskKeep: 'Dejarlos visibles y grabar',
+  privacyAskNeedChoice:
+    'Elige Ocultarlos o Dejarlos visibles para empezar a grabar.',
   interruptedWarn:
     'Chrome reinició QuietReplay mientras esta pestaña grababa. Las notas se recuperaron. El informe dice qué puede faltar.',
   includeVideo: 'Incluir el video',
@@ -115,7 +124,7 @@ export const es: Record<MessageKey, string> = {
   reportCoverageHarPlain:
     'La lista de red y Copiar como curl pueden incluir Authorization, cookies y claves de API en claro.',
   reportCoveragePageWorld:
-    'Las notas de red, los mensajes de consola y los errores vienen de la página. Una página hostil puede falsificarlos.',
+    'Las notas de red, de consola y de error vienen de la página.',
   reportCoverageDenied: 'Se denegó el acceso al sitio: {origins}.',
   reportCoverageHidingOn:
     'Se aplicó el filtro de datos privados al guardar.',
@@ -184,13 +193,18 @@ export const es: Record<MessageKey, string> = {
   viewerCoverageBridge:
     'QuietReplay no estaba observando las notas de la página durante {duration}s.',
   viewerCoverageDenied:
+    'Se denegó el acceso al sitio {origin}.',
+  viewerCoverageDeniedTimed:
     'Se denegó el acceso al sitio {origin} ({duration}s).',
   viewerCoverageVideoPlain:
     'Este archivo incluye un video. Ocultar no tapa el video.',
   viewerCoverageInterrupted:
     'Chrome reinició QuietReplay durante esta grabación.',
+  viewerCoverageInterruptedTimed:
+    'Chrome reinició QuietReplay durante esta grabación ({duration}s).',
   viewerCoverageVideoLost:
     'No se pudo recuperar el video después de que QuietReplay se reiniciara.',
+  viewerGapPrefix: 'Hueco: ',
   viewerCoverageHarPlain:
     'La lista de red y Copiar como curl pueden incluir Authorization, cookies y claves de API.',
   viewerCoverageLegend: 'Huecos en esta línea de tiempo',

@@ -472,20 +472,20 @@ function renderDetail() {
           : t(locale, 'viewerCoverageTruncated'),
       );
     }
-    if (report.coverage?.interrupted) {
-      bits.push(t(locale, 'viewerCoverageInterrupted'));
-    }
+    /* Interrupted sessions appear as a timeline gap row, not in this note. */
     if (report.coverage?.videoLost) {
       bits.push(t(locale, 'viewerCoverageVideoLost'));
     }
     if (report.redaction.enabled && report.files.video) {
       bits.push(t(locale, 'viewerCoverageVideoPlain'));
     }
-    if (!report.redaction.enabled && report.files.har) {
-      bits.push(t(locale, 'viewerCoverageHarPlain'));
-    }
     coverageNote.hidden = bits.length === 0;
-    coverageNote.textContent = bits.join(' ');
+    coverageNote.replaceChildren();
+    for (const bit of bits) {
+      const span = document.createElement('span');
+      span.textContent = bit;
+      coverageNote.append(span);
+    }
   }
 
   const summary = document.getElementById('summary-row')!;
@@ -555,16 +555,24 @@ function renderDetail() {
               ? t(locale, 'viewerCoverageBodiesDropped')
               : t(locale, 'viewerCoverageTruncated')
             : gap.kind === 'denied'
-              ? t(locale, 'viewerCoverageDenied', {
-                  origin: gap.origin ?? '',
-                  duration: (gap.durationMs / 1000).toFixed(1),
-                })
+              ? gap.durationMs == null
+                ? t(locale, 'viewerCoverageDenied', {
+                    origin: gap.origin ?? '',
+                  })
+                : t(locale, 'viewerCoverageDeniedTimed', {
+                    origin: gap.origin ?? '',
+                    duration: (gap.durationMs / 1000).toFixed(1),
+                  })
               : gap.kind === 'interrupted'
-                ? `${t(locale, 'viewerCoverageInterrupted')} (${(gap.durationMs / 1000).toFixed(1)}s)`
-                : gap.kind === 'video-lost'
-                  ? `${t(locale, 'viewerCoverageVideoLost')} (${(gap.durationMs / 1000).toFixed(1)}s)`
-                  : t(locale, 'viewerCoverageBridge', {
+                ? gap.durationMs == null
+                  ? t(locale, 'viewerCoverageInterrupted')
+                  : t(locale, 'viewerCoverageInterruptedTimed', {
                       duration: (gap.durationMs / 1000).toFixed(1),
+                    })
+                : gap.kind === 'video-lost'
+                  ? t(locale, 'viewerCoverageVideoLost')
+                  : t(locale, 'viewerCoverageBridge', {
+                      duration: ((gap.durationMs ?? 0) / 1000).toFixed(1),
                     }),
       })),
       ...report.steps.map((step) => ({
@@ -580,7 +588,10 @@ function renderDetail() {
       tEl.textContent = formatOffset(row.t);
       if (row.kind === 'gap') {
         li.className = 'coverage-gap';
-        li.append(tEl, document.createTextNode(row.text));
+        const prefix = document.createElement('span');
+        prefix.className = 'visually-hidden';
+        prefix.textContent = t(locale, 'viewerGapPrefix');
+        li.append(tEl, prefix, document.createTextNode(row.text));
       } else {
         li.append(tEl, document.createTextNode(describeStep(row.step)));
         attachSeekable(li, row.step.t);
@@ -766,16 +777,30 @@ function showDetail(opts: {
   entryTitle.className = opts.tone ? `is-${opts.tone}` : '';
   entryBody.replaceChildren(...opts.blocks);
   clearCopyFeedback();
+  const entryCurlWarn = document.getElementById('entry-curl-warning');
   if (opts.copies) {
     entryCopyRequest.value = opts.copies.request;
     entryCopyResponse.value = opts.copies.response;
     entryCopyCurl.value = opts.copies.curl;
     entryCopyActions.hidden = false;
+    const loaded = activeCase()?.loaded;
+    const showCurl =
+      Boolean(loaded?.report.files.har) && !loaded?.report.redaction.enabled;
+    if (entryCurlWarn) {
+      entryCurlWarn.hidden = !showCurl;
+      entryCurlWarn.textContent = showCurl
+        ? t(locale, 'viewerCopyCurlWarn')
+        : '';
+    }
   } else {
     entryCopyRequest.value = '';
     entryCopyResponse.value = '';
     entryCopyCurl.value = '';
     entryCopyActions.hidden = true;
+    if (entryCurlWarn) {
+      entryCurlWarn.hidden = true;
+      entryCurlWarn.textContent = '';
+    }
   }
   const firstRegion = entryBody.querySelector('pre[role="region"]');
   if (firstRegion instanceof HTMLElement) firstRegion.autofocus = true;
