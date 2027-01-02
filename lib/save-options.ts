@@ -22,22 +22,28 @@ export type SaveNoticeKind =
   | 'video-plain'
   | 'video-omitted'
   | 'har-plain'
-  | 'hiding-off';
+  | 'hiding-off'
+  | 'video-lost';
 
 export function saveNotices(opts: {
   hidingEnabled: boolean;
   videoIncluded: boolean;
   videoWasRecording: boolean;
   hasHar: boolean;
+  captureBodies?: boolean;
+  recovered?: boolean;
 }): SaveNoticeKind[] {
   const notices: SaveNoticeKind[] = [];
   if (opts.hidingEnabled && opts.videoIncluded) notices.push('video-plain');
   if (opts.hidingEnabled && opts.videoWasRecording && !opts.videoIncluded) {
     notices.push('video-omitted');
   }
+  if (opts.recovered && opts.videoWasRecording && !opts.videoIncluded) {
+    notices.push('video-lost');
+  }
   if (!opts.hidingEnabled) {
     notices.push('hiding-off');
-    if (opts.hasHar) notices.push('har-plain');
+    if (opts.hasHar || opts.captureBodies) notices.push('har-plain');
   }
   return notices;
 }

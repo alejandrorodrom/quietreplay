@@ -44,6 +44,12 @@ export type ReportCoverage = {
   pageWorldUntrusted: true;
   /** Milliseconds of notes that may be missing after a checkpoint restore. */
   lostTailMs?: number;
+  /** Frames whose contents could not be recorded (no access). */
+  unrecordedFrames?: string[];
+  /** Size caps that were hit, in order. */
+  caps?: CapKind[];
+  /** True when a request or response body was clipped at the 2 MiB note limit. */
+  bodiesTruncated?: boolean;
 };
 
 export type CoverageDraft = {
@@ -58,6 +64,9 @@ export type CoverageDraft = {
   videoLost: boolean;
   interruptedAt: number | null;
   lostTailMs: number;
+  unrecordedFrames: string[];
+  caps: CapKind[];
+  bodiesTruncated: boolean;
 };
 
 export function newCoverageDraft(
@@ -76,13 +85,15 @@ export function newCoverageDraft(
     videoLost: false,
     interruptedAt: null,
     lostTailMs: 0,
+    unrecordedFrames: [],
+    caps: [],
+    bodiesTruncated: false,
   };
 }
 
 export const CHECKPOINT_TAIL_MS = 1500;
 
 export function markCheckpointTail(draft: CoverageDraft, ms = CHECKPOINT_TAIL_MS): void {
-  draft.truncated = true;
   draft.lostTailMs = Math.max(draft.lostTailMs ?? 0, ms);
 }
 
@@ -102,6 +113,8 @@ export function markCapHit(draft: CoverageDraft, cap: CapKind): void {
   if (cap === 'events') draft.dropped = 'start';
   else if (draft.dropped !== 'start') draft.dropped = 'bodies';
   if (!draft.cap) draft.cap = cap;
+  if (!draft.caps) draft.caps = [];
+  if (!draft.caps.includes(cap)) draft.caps.push(cap);
 }
 
 export function originLabel(origin: string): string {
@@ -111,6 +124,18 @@ export function originLabel(origin: string): string {
 export function markDeniedOrigin(draft: CoverageDraft, origin: string): void {
   const label = originLabel(origin);
   if (!draft.deniedOrigins.includes(label)) draft.deniedOrigins.push(label);
+}
+
+export function markUnrecordedFrame(draft: CoverageDraft, origin: string): void {
+  if (!draft.unrecordedFrames) draft.unrecordedFrames = [];
+  const label = originLabel(origin);
+  if (label && !draft.unrecordedFrames.includes(label)) {
+    draft.unrecordedFrames.push(label);
+  }
+}
+
+export function markBodiesTruncated(draft: CoverageDraft): void {
+  draft.bodiesTruncated = true;
 }
 
 export function markInterrupted(draft: CoverageDraft, at = Date.now()): void {
@@ -135,6 +160,7 @@ export function serializeCoverage(
     hidingEnabled: boolean;
   },
 ): ReportCoverage {
+  normalizeCoverageDraft(draft);
   markBridgeDetached(draft, opts.stoppedAt);
   return {
     startedAt: iso(draft.startedAt),
@@ -160,13 +186,34 @@ export function serializeCoverage(
     videoLost: Boolean(draft.videoLost) && !opts.videoIncluded,
     pageWorldUntrusted: true,
     lostTailMs: draft.lostTailMs ? draft.lostTailMs : undefined,
+    unrecordedFrames: draft.unrecordedFrames?.length
+      ? draft.unrecordedFrames.map(originLabel)
+      : undefined,
+    caps: draft.caps?.length ? [...draft.caps] : undefined,
+    bodiesTruncated: draft.bodiesTruncated ? true : undefined,
   };
+}
+
+/** Fill fields added after a checkpoint was written. */
+export function normalizeCoverageDraft(draft: CoverageDraft): CoverageDraft {
+  draft.unrecordedFrames ??= [];
+  draft.caps ??= [];
+  draft.bodiesTruncated ??= false;
+  draft.lostTailMs ??= 0;
+  return draft;
 }
 
 export type CoverageGap = {
   t: number;
   durationMs: number | null;
-  kind: 'truncated' | 'bridge' | 'denied' | 'interrupted' | 'video-lost';
+  kind:
+    | 'truncated'
+    | 'bridge'
+    | 'denied'
+    | 'interrupted'
+    | 'video-lost'
+    | 'lost-tail'
+    | 'frame';
   origin?: string;
 };
 
@@ -197,11 +244,26 @@ export function coverageGaps(
       kind: 'video-lost',
     });
   }
-  if (coverage.truncated) {
+  if (coverage.truncated && coverage.dropped) {
     gaps.push({
       t: 0,
       durationMs: 0,
       kind: 'truncated',
+    });
+  }
+  if (coverage.lostTailMs) {
+    gaps.push({
+      t: Math.max(0, stopped - base),
+      durationMs: null,
+      kind: 'lost-tail',
+    });
+  }
+  for (const origin of coverage.unrecordedFrames ?? []) {
+    gaps.push({
+      t: Math.max(0, started - base),
+      durationMs: null,
+      kind: 'frame',
+      origin: originLabel(origin),
     });
   }
   for (const origin of coverage.deniedOrigins) {

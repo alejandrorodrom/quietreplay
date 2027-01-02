@@ -33,6 +33,7 @@ const includeVideoEl = document.getElementById(
 ) as HTMLInputElement;
 const includeVideoHint = document.getElementById('include-video-hint')!;
 const toggleBtn = document.getElementById('toggle') as HTMLButtonElement;
+const switchTabBtn = document.getElementById('switch-tab') as HTMLButtonElement;
 const optionsLink = document.getElementById('options') as HTMLAnchorElement;
 const viewerLink = document.getElementById('viewer') as HTMLAnchorElement;
 const viewerLabel = document.getElementById('viewer-label')!;
@@ -75,6 +76,7 @@ type StatusResponse = {
   interrupted?: boolean;
   checkpointIssue?: 'quota' | 'write' | null;
   captureBodies?: boolean;
+  recordingTabId?: number | null;
 };
 
 function isRecording(status: TabStatus) {
@@ -86,33 +88,43 @@ function applyLocale(locale: Locale, res: StatusResponse) {
   document.documentElement.lang = locale;
   titleEl.textContent = t(locale, 'appName');
   const lastSave = res.lastSave ?? null;
-  const showSaved = !isRecording(status) && Boolean(lastSave);
+  const otherTab =
+    !isRecording(status) && typeof res.recordingTabId === 'number';
+  const showSaved = !isRecording(status) && Boolean(lastSave) && !otherTab;
   const statusKey = showSaved
     ? 'statusIdle'
-    : status === 'armed'
-      ? 'statusArmed'
-      : status === 'saving'
-        ? 'statusSaving'
-        : status === 'ready'
-          ? 'statusReady'
-          : 'statusIdle';
+    : otherTab
+      ? 'statusOtherTab'
+      : status === 'armed'
+        ? 'statusArmed'
+        : status === 'saving'
+          ? 'statusSaving'
+          : status === 'ready'
+            ? 'statusReady'
+            : 'statusIdle';
   statusTextEl.textContent = showSaved ? '' : t(locale, statusKey);
   statusEl.hidden = showSaved;
   const introKey =
-    status === 'armed'
-      ? 'introArmed'
-      : status === 'saving'
-        ? 'introSaving'
-        : status === 'ready'
-          ? 'introReady'
-          : 'introIdle';
+    otherTab
+      ? 'introOtherTab'
+      : status === 'armed'
+        ? 'introArmed'
+        : status === 'saving'
+          ? 'introSaving'
+          : status === 'ready'
+            ? 'introReady'
+            : 'introIdle';
   introEl.hidden = showSaved;
   introEl.textContent = showSaved ? '' : t(locale, introKey);
-  statusEl.dataset.state = showSaved ? 'ready' : status;
+  statusEl.dataset.state = showSaved ? 'ready' : otherTab ? 'armed' : status;
   const recording = isRecording(status);
   toggleBtn.dataset.recording = recording ? 'true' : 'false';
   toggleBtn.textContent = t(locale, recording ? 'stopAndSave' : 'arm');
-  toggleBtn.disabled = status === 'saving';
+  toggleBtn.disabled = status === 'saving' || otherTab;
+  toggleBtn.hidden = otherTab;
+  switchTabBtn.hidden = !otherTab;
+  switchTabBtn.textContent = t(locale, 'switchToRecording');
+  switchTabBtn.dataset.tabId = otherTab ? String(res.recordingTabId) : '';
   optionsLink.textContent = t(locale, 'openOptions');
   viewerLink.hidden = showSaved;
   viewerLabel.textContent = t(locale, 'openViewer');
@@ -200,6 +212,7 @@ function applyLocale(locale: Locale, res: StatusResponse) {
       'video-omitted': t(locale, 'saveNoticeVideoOmitted'),
       'har-plain': t(locale, 'saveNoticeHarPlain'),
       'hiding-off': t(locale, 'saveNoticeHidingOff'),
+      'video-lost': t(locale, 'saveNoticeVideoLost'),
     };
     const noticeLines = (lastSave.notices ?? [])
       .map((key) => noticeMap[key])
@@ -224,6 +237,7 @@ function applyLocale(locale: Locale, res: StatusResponse) {
       'video-omitted': t(locale, 'saveNoticeVideoOmitted'),
       'har-plain': t(locale, 'saveNoticeHarPlain'),
       'hiding-off': t(locale, 'saveNoticeHidingOff'),
+      'video-lost': t(locale, 'saveNoticeVideoLost'),
     };
     const saveText =
       status === 'ready' || status === 'idle'
@@ -398,6 +412,13 @@ openViewerBtn.addEventListener('click', () => {
 
 showFolderBtn.addEventListener('click', () => {
   void chrome.runtime.sendMessage({ type: 'qr:show-save' });
+});
+
+switchTabBtn.addEventListener('click', async () => {
+  const tabId = Number(switchTabBtn.dataset.tabId);
+  if (!Number.isFinite(tabId)) return;
+  await chrome.runtime.sendMessage({ type: 'qr:focus-tab', tabId });
+  window.close();
 });
 
 discardSaveBtn.addEventListener('click', async () => {

@@ -7,10 +7,48 @@ import {
   DEFAULT_SETTINGS,
   SETTINGS_VERSION,
   type Locale,
+  type ManagedPolicy,
   type Settings,
 } from './types';
 
 const KEY = 'quietreplay.settings';
+
+export type LoadedSettings = Settings & {
+  managed: ManagedPolicy;
+  locked: {
+    obfuscationEnabled: boolean;
+    videoEnabled: boolean;
+    captureBodies: boolean;
+    downloadSubfolder: boolean;
+  };
+};
+
+function asBool(value: unknown): boolean | undefined {
+  return typeof value === 'boolean' ? value : undefined;
+}
+
+function asString(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+function asInt(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) ? value : undefined;
+}
+
+export function parseManaged(raw: Record<string, unknown> | undefined): ManagedPolicy {
+  if (!raw) return {};
+  const hours = asInt(raw.retentionHours);
+  return {
+    forceHiding: asBool(raw.forceHiding),
+    disableVideo: asBool(raw.disableVideo),
+    disableNetworkBodies: asBool(raw.disableNetworkBodies),
+    disableRecoveryCopy: asBool(raw.disableRecoveryCopy),
+    downloadSubfolder: asString(raw.downloadSubfolder),
+    retentionHours:
+      hours != null && hours >= 1 && hours <= 168 ? hours : undefined,
+    requireReviewBeforeShare: asBool(raw.requireReviewBeforeShare),
+  };
+}
 
 /** Fill only missing keys. A value already stored is left as the user saved it. */
 export function applyStoredSettings(raw: Partial<Settings> | undefined): Settings {
@@ -33,7 +71,40 @@ export function applyStoredSettings(raw: Partial<Settings> | undefined): Setting
   };
 }
 
-export async function loadSettings(): Promise<Settings> {
+export function applyManagedSettings(
+  settings: Settings,
+  managed: ManagedPolicy,
+): LoadedSettings {
+  const next: Settings = { ...settings };
+  if (managed.forceHiding) next.obfuscationEnabled = true;
+  if (managed.disableVideo) next.videoEnabled = false;
+  if (managed.disableNetworkBodies) next.captureBodies = false;
+  if (managed.downloadSubfolder) {
+    next.downloadSubfolder = managed.downloadSubfolder.replace(/[/\\]/g, '') || next.downloadSubfolder;
+  }
+  return {
+    ...next,
+    managed,
+    locked: {
+      obfuscationEnabled: managed.forceHiding === true,
+      videoEnabled: managed.disableVideo === true,
+      captureBodies: managed.disableNetworkBodies === true,
+      downloadSubfolder: Boolean(managed.downloadSubfolder),
+    },
+  };
+}
+
+async function readManaged(): Promise<ManagedPolicy> {
+  try {
+    if (!chrome.storage?.managed) return {};
+    const raw = (await chrome.storage.managed.get(null)) as Record<string, unknown>;
+    return parseManaged(raw);
+  } catch {
+    return {};
+  }
+}
+
+export async function loadSettings(): Promise<LoadedSettings> {
   const data = await chrome.storage.local.get(KEY);
   const raw = (data[KEY] ?? {}) as Partial<Settings>;
   const next = applyStoredSettings(raw);
@@ -41,24 +112,30 @@ export async function loadSettings(): Promise<Settings> {
   if (!data[KEY] || storedVersion < SETTINGS_VERSION) {
     await chrome.storage.local.set({ [KEY]: next });
   }
-  return next;
+  return applyManagedSettings(next, await readManaged());
 }
 
 export async function saveSettings(
   patch: Partial<Settings>,
-): Promise<Settings> {
+): Promise<LoadedSettings> {
   const current = await loadSettings();
-  const next: Settings = {
+  const managed = current.managed;
+  const unlocked: Partial<Settings> = { ...patch };
+  if (managed.forceHiding) delete unlocked.obfuscationEnabled;
+  if (managed.disableVideo) delete unlocked.videoEnabled;
+  if (managed.disableNetworkBodies) delete unlocked.captureBodies;
+  if (managed.downloadSubfolder) delete unlocked.downloadSubfolder;
+  const stored = applyStoredSettings({
     ...current,
-    ...patch,
+    ...unlocked,
     settingsVersion: SETTINGS_VERSION,
     customRedactionRules:
-      patch.customRedactionRules ?? current.customRedactionRules,
+      unlocked.customRedactionRules ?? current.customRedactionRules,
     customBlurSelectors:
-      patch.customBlurSelectors ?? current.customBlurSelectors,
-  };
-  await chrome.storage.local.set({ [KEY]: next });
-  return next;
+      unlocked.customBlurSelectors ?? current.customBlurSelectors,
+  });
+  await chrome.storage.local.set({ [KEY]: stored });
+  return applyManagedSettings(stored, managed);
 }
 
 export function detectDefaultLocale(): Locale {
@@ -73,7 +150,7 @@ export function detectDefaultLocale(): Locale {
   }
 }
 
-export async function ensureSettings(): Promise<Settings> {
+export async function ensureSettings(): Promise<LoadedSettings> {
   const data = await chrome.storage.local.get(KEY);
   if (!data[KEY]) {
     const initial: Settings = {
@@ -81,7 +158,12 @@ export async function ensureSettings(): Promise<Settings> {
       locale: detectDefaultLocale(),
     };
     await chrome.storage.local.set({ [KEY]: initial });
-    return initial;
+    return applyManagedSettings(initial, await readManaged());
   }
   return loadSettings();
+}
+
+export function retentionMs(managed: ManagedPolicy, fallbackMs: number): number {
+  if (managed.retentionHours) return managed.retentionHours * 60 * 60 * 1000;
+  return fallbackMs;
 }

@@ -8,6 +8,7 @@
  * Talks to the ISOLATED bridge with HMAC-signed CustomEvents.
  */
 import { arrayBufferToBase64 } from '../lib/binary';
+import { nowMs } from '../lib/clock';
 import {
   networkFailureText,
   rejectionText,
@@ -30,31 +31,35 @@ export default defineUnlistedScript(() => {
   let captureStarted = false;
   let captureBodies = false;
   let handshakeKey = '';
+  let channelId = '';
+  let seq = 0;
   const abort = new AbortController();
   const pending: Record<string, unknown>[] = [];
   const MAX_PENDING = 500;
 
   const emit = (payload: Record<string, unknown>) => {
     if (stopped) return;
-    if (!ready || !handshakeKey) {
+    if (!ready || !handshakeKey || !channelId) {
       if (pending.length >= MAX_PENDING) pending.shift();
       pending.push(payload);
       return;
     }
-    const body = JSON.stringify(payload);
+    seq += 1;
+    const body = JSON.stringify({ ...payload, seq });
     void signPagePayload(handshakeKey, body).then((mac) => {
       if (stopped) return;
       document.dispatchEvent(
-        new CustomEvent(pageEventChannel(handshakeKey), {
+        new CustomEvent(pageEventChannel(channelId), {
           detail: { body, mac },
         }),
       );
     });
   };
 
-  const boot = (key: string, bodies: boolean) => {
+  const boot = (key: string, bodies: boolean, channel?: string) => {
     if (ready || !key) return;
     handshakeKey = key;
+    channelId = typeof channel === 'string' && channel ? channel : key;
     captureBodies = bodies === true;
     ready = true;
     if (!captureStarted) {
@@ -100,7 +105,7 @@ export default defineUnlistedScript(() => {
   ) => {
     emit({
       kind: 'console',
-      t: Date.now(),
+      t: nowMs(),
       level,
       args,
       source: source ?? sourceFromStack(stack),
@@ -147,7 +152,7 @@ export default defineUnlistedScript(() => {
       const stack = (ev.error as Error | undefined)?.stack;
       emit({
         kind: 'error',
-        t: Date.now(),
+        t: nowMs(),
         message: ev.message || String(ev.error),
         stack,
         source: sourceLabel(ev.filename, ev.lineno) ?? sourceFromStack(stack),
@@ -163,7 +168,7 @@ export default defineUnlistedScript(() => {
       const stack = reason instanceof Error ? reason.stack : undefined;
       emit({
         kind: 'error',
-        t: Date.now(),
+        t: nowMs(),
         message: rejectionText(reason),
         stack,
         source: sourceFromStack(stack),
@@ -332,7 +337,7 @@ export default defineUnlistedScript(() => {
 
   const origFetch = window.fetch;
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const started = Date.now();
+    const started = nowMs();
     const requestId = crypto.randomUUID();
     const callStack = new Error().stack;
     const method =
@@ -352,7 +357,7 @@ export default defineUnlistedScript(() => {
     try {
       const res = await origFetch.call(window, input, init);
       const captured = await bodyPromise;
-      const durationMs = Date.now() - started;
+      const durationMs = nowMs() - started;
       const responseHeaders: Record<string, string> = {};
       res.headers.forEach((v, k) => {
         responseHeaders[k] = v;
@@ -415,7 +420,7 @@ export default defineUnlistedScript(() => {
         requestId,
         status: 0,
         statusText: '',
-        durationMs: Date.now() - started,
+        durationMs: nowMs() - started,
         requestHeaders: reqHeaders,
         requestBody: captured.text,
         requestEncoding: captured.encoding,
@@ -470,7 +475,7 @@ export default defineUnlistedScript(() => {
       };
     };
     if (xhr.__qr) {
-      xhr.__qr.started = Date.now();
+      xhr.__qr.started = nowMs();
       xhr.__qr.requestId = crypto.randomUUID();
       const callStack = new Error().stack;
       let aborted = false;
@@ -542,7 +547,7 @@ export default defineUnlistedScript(() => {
             requestId: xhr.__qr!.requestId,
             status: xhr.status,
             statusText: xhr.statusText || '',
-            durationMs: Date.now() - started,
+            durationMs: nowMs() - started,
             requestHeaders: reqHeaders,
             responseHeaders,
             requestBody: captured.text,
@@ -572,7 +577,7 @@ export default defineUnlistedScript(() => {
   const nav = () =>
     emit({
       kind: 'navigation',
-      t: Date.now(),
+      t: nowMs(),
       url: location.href,
       title: document.title,
     });
@@ -587,11 +592,12 @@ export default defineUnlistedScript(() => {
     return r;
   };
   window.addEventListener('popstate', nav, { signal: abort.signal });
+  window.addEventListener('hashchange', nav, { signal: abort.signal });
 
   function startCapture() {
     emit({
       kind: 'env',
-      t: Date.now(),
+      t: nowMs(),
       userAgent: navigator.userAgent,
       viewport: [window.innerWidth, window.innerHeight],
       dpr: window.devicePixelRatio || 1,

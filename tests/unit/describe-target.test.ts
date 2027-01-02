@@ -4,7 +4,10 @@ import {
   captureKey,
   describeClickTarget,
   displayKey,
+  eventElement,
+  isEditableTarget,
   keydownFieldType,
+  keydownFieldTypeOrUnknown,
   maybeMaskKey,
 } from '../../lib/describe-target';
 
@@ -168,6 +171,45 @@ describe('captureKey / displayKey / maybeMaskKey', () => {
     expect(keydownFieldType(document.body)).toBeUndefined();
     expect(keydownFieldType(null)).toBeUndefined();
   });
+
+  it('fails closed for unknown editable targets and reads composedPath', () => {
+    expect(maybeMaskKey('a', 'unknown', true)).toBe('*');
+    expect(maybeMaskKey('a', 'unknown', false)).toBe('a');
+    mount(`<div id="ed" contenteditable="true">typed secret</div>`);
+    const ed = document.getElementById('ed')!;
+    expect(describeClickTarget(ed)).toBeUndefined();
+    expect(isEditableTarget(ed)).toBe(true);
+
+    mount(`<quiet-field id="host"></quiet-field>`);
+    const host = document.getElementById('host')!;
+    expect(keydownFieldTypeOrUnknown(host)).toBe('unknown');
+
+    const inner = document.createElement('input');
+    inner.type = 'password';
+    const ev = new Event('keydown');
+    Object.defineProperty(ev, 'composedPath', {
+      value: () => [inner, host, document.body],
+    });
+    Object.defineProperty(ev, 'target', { value: host });
+    expect(eventElement(ev)).toBe(inner);
+    expect(keydownFieldType(eventElement(ev))).toBe('password');
+
+    const text = document.createTextNode('hi');
+    ed.append(text);
+    const textEv = new Event('click');
+    Object.defineProperty(textEv, 'composedPath', {
+      value: () => [text, ed],
+    });
+    expect(eventElement(textEv)).toBe(ed);
+
+    const fallback = new Event('click');
+    Object.defineProperty(fallback, 'composedPath', { value: () => [] });
+    Object.defineProperty(fallback, 'target', { value: ed });
+    expect(eventElement(fallback)).toBe(ed);
+    expect(eventElement(new Event('click'))).toBeNull();
+    expect(keydownFieldTypeOrUnknown(document.body)).toBeUndefined();
+  });
+
 
   it('labels images, shells without mat-label, and local aria/title', () => {
     expect(describeClickTarget(null)).toBeUndefined();

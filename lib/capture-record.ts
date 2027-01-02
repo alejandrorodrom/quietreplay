@@ -10,7 +10,12 @@ import {
   networkBodyChars,
   networkBodyKey,
 } from './buffer';
-import { markCapHit, type CapKind, type CoverageDraft } from './coverage';
+import {
+  markBodiesTruncated,
+  markCapHit,
+  type CapKind,
+  type CoverageDraft,
+} from './coverage';
 import { isExtensionNoise } from './filter-extension';
 import { sanitizePageWorldEvent } from './page-event';
 import type { StoredBody } from './session-store';
@@ -239,11 +244,28 @@ export function recordCapturedEvent(
     return none;
   }
 
-  const { token: _t, ...rest } = ev as Record<string, unknown>;
+  const { token: _t, seq: _seq, ...rest } = ev as Record<string, unknown>;
   void _t;
-  const captured = rest as CapturedEvent;
+  void _seq;
+  const captured = {
+    ...(rest as CapturedEvent),
+    ...(typeof raw.frameId === 'number' ? { frameId: raw.frameId } : {}),
+  } as CapturedEvent;
+  if (
+    captured.kind === 'env' &&
+    st.buffer.snapshot().some((row) => row.kind === 'env')
+  ) {
+    return { accepted: true, screenshot: false, cap: null };
+  }
   if (captured.kind === 'network') {
     st.networkBodyChars += eventBodyChars(captured);
+    if (
+      captured.bodyTruncated ||
+      (captured.requestBody?.length ?? 0) >= 2 * 1024 * 1024 ||
+      (captured.responseBody?.length ?? 0) >= 2 * 1024 * 1024
+    ) {
+      markBodiesTruncated(st.coverage);
+    }
   }
   const capFromEvents = notePush(st, st.buffer.push(captured));
   const capFromBodies = trimBodiesToCap(st);

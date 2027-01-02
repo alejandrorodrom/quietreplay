@@ -70,8 +70,23 @@ export type ReportJson = {
 };
 
 function envFrom(events: CapturedEvent[]) {
-  const env = [...events].reverse().find((e) => e.kind === 'env');
-  return env?.kind === 'env' ? env : null;
+  const env = events.find((e) => e.kind === 'env');
+  if (env?.kind === 'env') return env;
+  const nav = events.find((e) => e.kind === 'navigation');
+  if (nav?.kind === 'navigation') {
+    return {
+      kind: 'env' as const,
+      t: nav.t,
+      userAgent: '',
+      viewport: [0, 0] as [number, number],
+      dpr: 1,
+      locale: '',
+      timezone: '',
+      url: nav.url,
+      title: nav.title,
+    };
+  }
+  return null;
 }
 
 export async function buildReport(
@@ -265,7 +280,7 @@ function buildMarkdown(
     }
     lines.push(
       `- ${
-        report.coverage.truncated
+        report.coverage.truncated && report.coverage.dropped
           ? report.coverage.dropped === 'bodies'
             ? t(locale, 'reportCoverageBodiesDropped')
             : t(locale, 'reportCoverageTruncated')
@@ -284,6 +299,16 @@ function buildMarkdown(
           origins: report.coverage.deniedOrigins.join(', '),
         })}`,
       );
+    }
+    if (report.coverage.unrecordedFrames?.length) {
+      lines.push(
+        `- ${t(locale, 'reportCoverageFrames', {
+          origins: report.coverage.unrecordedFrames.join(', '),
+        })}`,
+      );
+    }
+    if (report.coverage.bodiesTruncated) {
+      lines.push(`- ${t(locale, 'reportCoverageBodiesTruncated')}`);
     }
     const gaps = coverageGaps(report.coverage, report.window.from).filter(
       (gap) => gap.kind === 'bridge',
@@ -320,6 +345,14 @@ function buildMarkdown(
       }`,
     );
     lines.push(`- ${t(locale, 'reportCoveragePageWorld')}`);
+    lines.push(`- ${t(locale, 'reportNotHiddenTitle')}`);
+    lines.push(`  - ${t(locale, 'reportNotHiddenScreenshots')}`);
+    lines.push(`  - ${t(locale, 'reportNotHiddenVisibleText')}`);
+    if (report.coverage.videoIncluded) {
+      lines.push(`  - ${t(locale, 'reportNotHiddenVideo')}`);
+    }
+    lines.push(`  - ${t(locale, 'reportNotHiddenIframes')}`);
+    lines.push(`  - ${t(locale, 'reportNotHiddenShadow')}`);
     lines.push('');
   }
   lines.push(`## ${t(locale, 'reportSteps')}`);

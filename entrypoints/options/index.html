@@ -33,6 +33,7 @@
             />
             <label for="captureBodies">Save what the page loads</label>
           </div>
+          <p id="capture-bodies-managed" class="hint" hidden></p>
           <p id="capture-bodies-hint" class="hint">
             Keeps the data the page sends and receives. Leave this on unless the
             file would be too large.
@@ -50,6 +51,7 @@
             />
             <label for="videoEnabled">Record a video</label>
           </div>
+          <p id="video-managed" class="hint" hidden></p>
           <p id="video-hint" class="hint">
             A video of the page, so you can watch it later.
           </p>
@@ -68,6 +70,7 @@
               >Hide passwords and private details</label
             >
           </div>
+          <p id="obfuscation-managed" class="hint" hidden></p>
           <p id="obfuscation-hint" class="hint">
             Beta. Off until you turn it on. When on, QuietReplay covers passwords
             and private text in every file it writes (including the network
@@ -87,6 +90,7 @@
 
         <div class="field">
           <label for="downloadSubfolder">Folder in Downloads</label>
+          <p id="folder-managed" class="hint" hidden></p>
           <span id="folder-hint" class="hint"
             >Files go inside this folder. If you clear it, the folder name is
             quietreplay.</span

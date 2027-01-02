@@ -130,7 +130,10 @@
         "interruptedAt": { "type": ["string", "null"] },
         "videoLost": { "type": "boolean" },
         "pageWorldUntrusted": { "type": "boolean" },
-        "lostTailMs": { "type": "number" }
+        "lostTailMs": { "type": "number" },
+        "unrecordedFrames": { "type": "array", "items": { "type": "string" } },
+        "caps": { "type": "array", "items": { "enum": ["events", "bodies"] } },
+        "bodiesTruncated": { "type": "boolean" }
       },
       "additionalProperties": false
     }

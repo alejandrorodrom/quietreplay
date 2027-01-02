@@ -77,6 +77,37 @@ describe('CircularBuffer', () => {
     expect(snap[snap.length - 1]).toMatchObject({ args: ['overflow'] });
   });
 
+  it('keeps the env note when the cap drops the oldest event', () => {
+    const buf = new CircularBuffer();
+    buf.push({
+      kind: 'env',
+      t: 1,
+      userAgent: 'ua',
+      viewport: [800, 600],
+      dpr: 1,
+      locale: 'en',
+      timezone: 'UTC',
+      url: 'https://example.com/app',
+      title: 'App',
+    });
+    for (let i = 0; i < MAX_CAPTURE_EVENTS - 1; i++) {
+      buf.push({
+        kind: 'console',
+        t: 10 + i,
+        level: 'log',
+        args: [String(i)],
+      });
+    }
+    const overflow = buf.push({
+      kind: 'console',
+      t: 99_999,
+      level: 'log',
+      args: ['overflow'],
+    });
+    expect(overflow.result).toBe('trimmed');
+    expect(buf.snapshot()[0]).toMatchObject({ kind: 'env', url: 'https://example.com/app' });
+  });
+
   it('clears retained events', () => {
     const buf = new CircularBuffer();
     buf.push({ kind: 'console', t: 1, level: 'log', args: ['x'] });

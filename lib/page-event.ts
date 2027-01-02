@@ -82,6 +82,7 @@ export function sanitizePageWorldEvent(
       source: asString(ev.source, 512),
       stack: asString(ev.stack, MAX_STACK),
       pageWorld: true,
+      seq: asNumber(ev.seq),
     };
   }
   if (kind === 'error') {
@@ -94,6 +95,7 @@ export function sanitizePageWorldEvent(
       stack: asString(ev.stack, MAX_STACK),
       source: asString(ev.source, 512),
       pageWorld: true,
+      seq: asNumber(ev.seq),
     };
   }
   if (kind === 'navigation') {
@@ -105,6 +107,7 @@ export function sanitizePageWorldEvent(
       url,
       title: asString(ev.title, 1024) ?? '',
       pageWorld: true,
+      seq: asNumber(ev.seq),
     };
   }
   if (kind === 'env') {
@@ -125,6 +128,7 @@ export function sanitizePageWorldEvent(
       url,
       title: asString(ev.title, 1024) ?? '',
       pageWorld: true,
+      seq: asNumber(ev.seq),
     };
   }
   if (kind === 'network' || kind === 'network-body') {
@@ -145,6 +149,7 @@ export function sanitizePageWorldEvent(
         responseEncoding: ev.responseEncoding === 'base64' ? 'base64' : undefined,
         size: asNumber(ev.size),
         pageWorld: true,
+        seq: asNumber(ev.seq),
       };
     }
     const resourceType = ev.resourceType === 'xhr' ? 'xhr' : 'fetch';
@@ -166,6 +171,11 @@ export function sanitizePageWorldEvent(
       resourceType,
       requestId,
       pageWorld: true,
+      seq: asNumber(ev.seq),
+      bodyTruncated:
+        (typeof ev.requestBody === 'string' && ev.requestBody.length >= MAX_STRING) ||
+        (typeof ev.responseBody === 'string' && ev.responseBody.length >= MAX_STRING) ||
+        undefined,
     };
   }
   return null;

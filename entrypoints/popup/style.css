@@ -63,6 +63,11 @@ h1 {
   color: var(--muted);
 }
 
+#status[hidden],
+#intro[hidden] {
+  display: none;
+}
+
 .status-dot {
   width: 0.65rem;
   height: 0.65rem;
@@ -386,6 +391,15 @@ button#toggle[data-recording="true"] {
 }
 
 #discard-save[hidden],
-#viewer[hidden] {
+#viewer[hidden],
+#switch-tab[hidden],
+#toggle[hidden] {
   display: none;
+}
+
+#switch-tab {
+  background: transparent;
+  color: var(--accent);
+  border: 1.5px solid var(--accent);
+  font-weight: 600;
 }

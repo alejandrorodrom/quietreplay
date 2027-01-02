@@ -49,7 +49,12 @@ Nothing is uploaded to QuietReplay servers.
 | Extension process ↔ web page | Page is untrusted; bridge must not exfiltrate; CSP `connect-src 'none'` |
 | Extension ↔ disk | User-controlled Downloads folder |
 | Extension ↔ network | **None** for QuietReplay backends; page may still make its own requests |
-| Settings storage | `chrome.storage` local to the browser profile |
+| Settings storage | `chrome.storage.local` for the user; `chrome.storage.managed` for organization policy, which wins |
+| MAIN world | Untrusted. Console, errors, fetch and XHR notes can be forged. The HMAC key cannot stay secret in MAIN |
+| Isolated bridge | Clicks, keys, and the first `env` note. The page cannot read the capture token |
+| `chrome.storage.session` | Per-tab note mirror for service-worker restarts. No request bodies |
+| IndexedDB `quietreplay` | Recovery checkpoints, redacted when hiding is on, expired by TTL |
+| IndexedDB `quietreplay-export` | Last saved ZIP for **Open in viewer**, expired by TTL |
 
 ## Build
 

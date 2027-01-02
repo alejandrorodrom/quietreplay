@@ -25,6 +25,9 @@ describe('page event signatures', () => {
         mac,
       ),
     ).toBe(false);
-    expect(pageEventChannel(secret)).toBe('qr-page-aaaaaaaaaaaaaaaa');
+    expect(pageEventChannel('sessionchannel01')).toBe('qr-sessionchannel01');
+    expect(pageEventChannel('sessionchannel01')).not.toBe(
+      `qr-page-${secret.slice(0, 16)}`,
+    );
   });
 });

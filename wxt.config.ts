@@ -17,6 +17,9 @@ export default defineConfig({
       'offscreen',
     ],
     optional_host_permissions: ['http://*/*', 'https://*/*'],
+    storage: {
+      managed_schema: 'managed_schema.json',
+    },
     minimum_chrome_version: '116',
     action: {
       default_title: '__MSG_actionTitle__',

@@ -11,6 +11,7 @@ import {
   markDeniedOrigin,
   newCoverageDraft,
   serializeCoverage,
+  markCheckpointTail,
 } from '../../lib/coverage';
 
 describe('coverage', () => {
@@ -110,6 +111,25 @@ describe('coverage', () => {
     expect(
       coverageGaps(coverage, new Date(0).toISOString()).some(
         (g) => g.kind === 'bridge',
+      ),
+    ).toBe(false);
+  });
+
+  it('keeps a checkpoint tail out of the size-cap truncated flag', () => {
+    const draft = newCoverageDraft(0, true);
+    markCheckpointTail(draft);
+    const coverage = serializeCoverage(draft, {
+      stoppedAt: 2_000,
+      stopReason: 'user',
+      videoIncluded: false,
+      hidingEnabled: false,
+    });
+    expect(coverage.truncated).toBe(false);
+    expect(coverage.dropped).toBeNull();
+    expect(coverage.lostTailMs).toBe(1500);
+    expect(
+      coverageGaps(coverage, new Date(0).toISOString()).some(
+        (g) => g.kind === 'truncated',
       ),
     ).toBe(false);
   });

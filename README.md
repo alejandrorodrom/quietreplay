@@ -136,14 +136,16 @@ The first time you press **Record**, and only if you have never saved this choic
 | Each key you press. In a password box the note is `*`. In other boxes it is the key itself, unless hiding is on, which also uses `*` for letters in text boxes. Shift, Ctrl, Alt, and the Command key alone are skipped. Space is written as Space. | Other tabs (screenshots are beta: keep the recorded tab visible so Chrome does not capture another window) |
 | Each time the page changes address, with the address and the title | Pictures, styles, and other files the browser loads on its own |
 | Errors the page hits | QuietReplay’s own addresses |
-| Messages the page writes for itself (what a developer calls the console). A hostile page can forge these notes, and the network and error notes too. | |
+| Messages the page writes for itself (what a developer calls the console). A hostile page can forge, drop, or replay these notes, and the network and error notes too. | What happens only inside a closed shadow root (the click is named after the host), PDF viewer actions, drag and drop, file upload, and scroll. |
 | Requests the page makes. A request “did not load” when it failed or the site answered with an error. | |
 | Screenshots when you click, when the page changes, and one when you stop. At most one every 2 seconds. | |
 | A video of that tab, if **Record a video** is on and the recording succeeds | |
 
 Hiding, when you turn it on, covers common private text in the file: email addresses, phone numbers, card numbers, IP addresses, passwords in a web address, and long secret-looking strings. It also covers request headers that carry a sign-in, a cookie, or a token. It can miss something you consider private, and it can cover something you wanted to keep (an email address, for example). Your extra lines under **Words to hide in the file** are applied too.
 
-Screenshots blur text fields, text areas, and any **Areas to blur** you listed. The blur is only for the picture. The video stays as you saw the screen.
+Screenshots cover text fields, text areas, and any **Areas to blur** you listed, on the captured picture. The page itself is not blurred. The video stays as you saw the screen.
+
+If your organization manages QuietReplay, Settings shows **Managed by your organization** on locked choices. Administrators can set `forceHiding`, `disableVideo`, `disableNetworkBodies`, `disableRecoveryCopy`, `downloadSubfolder`, `retentionHours`, and `requireReviewBeforeShare` with Chrome Enterprise or Edge `ExtensionSettings`, and can block sites with `runtime_blocked_hosts`.
 
 ## The file
 
@@ -170,6 +172,8 @@ In the readable report, a step is one of: **Click on "…"**, **Click on the pag
 From the QuietReplay window, choose **View a saved file**. The page title is **Saved files**, with the QuietReplay logo beside it. Nothing is uploaded.
 
 **Open files**, or drop a file anywhere on the page. You can open several at once.
+
+When a recording is open, **Review before sharing** lists whether clicks, page messages, the network list, screenshots, the video, and the file name are hidden. Use **View network list**, **View screenshots**, and **Remove video**, tick **I reviewed the contents**, then **Save a copy to share**. An optional passphrase encrypts that copy.
 
 - A recording opens as one item in **Recordings**.
 - A file that contains several recordings opens all of them. If **Title** is empty, it is filled with the title stored in that file.

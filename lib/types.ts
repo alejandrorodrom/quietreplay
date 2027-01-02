@@ -20,6 +20,7 @@ export type CapturedEvent =
       source?: string;
       stack?: string;
       pageWorld?: boolean;
+      frameId?: number;
     }
   | {
       kind: 'error';
@@ -28,6 +29,7 @@ export type CapturedEvent =
       stack?: string;
       source?: string;
       pageWorld?: boolean;
+      frameId?: number;
     }
   | {
       kind: 'click' | 'keydown';
@@ -38,6 +40,7 @@ export type CapturedEvent =
       x?: number;
       y?: number;
       key?: string;
+      frameId?: number;
     }
   | {
       kind: 'navigation';
@@ -45,6 +48,7 @@ export type CapturedEvent =
       url: string;
       title: string;
       pageWorld?: boolean;
+      frameId?: number;
     }
   | {
       kind: 'network';
@@ -66,6 +70,8 @@ export type CapturedEvent =
       /** Stable id so late bodies do not depend on the request URL. */
       requestId?: string;
       pageWorld?: boolean;
+      frameId?: number;
+      bodyTruncated?: boolean;
     }
   | {
       kind: 'screenshot';
@@ -85,7 +91,18 @@ export type CapturedEvent =
       url: string;
       title: string;
       pageWorld?: boolean;
+      frameId?: number;
     };
+
+export type ManagedPolicy = {
+  forceHiding?: boolean;
+  disableVideo?: boolean;
+  disableNetworkBodies?: boolean;
+  disableRecoveryCopy?: boolean;
+  downloadSubfolder?: string;
+  retentionHours?: number;
+  requireReviewBeforeShare?: boolean;
+};
 
 export type Settings = {
   /** Bumps when default UX settings change so existing installs migrate once. */

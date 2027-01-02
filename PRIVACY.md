@@ -13,7 +13,9 @@ QuietReplay does not collect, send, or sell your data.
 - If a recording hits a size limit, QuietReplay keeps the latest notes, or drops older request bodies when that is the limit that was hit. The saved report says that this happened.
 - If hiding is off, the saved network list and Copy as curl may contain Authorization headers, cookies, and API keys.
 - While a tab is recording, QuietReplay keeps a recovery copy of the notes in IndexedDB in this browser so they can be restored if Chrome restarts the recorder. That copy uses the same hiding as the saved file when hiding is on, including request addresses used to match late response bodies. It is deleted when you save, discard, or close the recording, and when it is a day old. If the browser starts again, QuietReplay first writes that copy as a ZIP in Downloads, then deletes the recovery copy. If that download fails, the copy stays until the next start. It is not uploaded.
-- Network, console, and page-error notes come from the page. A hostile page can forge those notes. Clicks and keys are recorded in the isolated bridge.
+- Network, console, and page-error notes come from the page. A hostile page can forge those notes, drop them, or replay them. The handshake and the per-message counter raise the bar; they do not make page-world notes trustworthy against a hostile page. Clicks and keys are recorded in the isolated bridge.
+- After a save, QuietReplay keeps the last ZIP in IndexedDB (`quietreplay-export`) so **Open in viewer** can open it. That copy expires after a day, or sooner if the organization set a shorter retention. It is not uploaded.
+- Screenshots cover password and text fields on the picture when hiding is on. Visible text that is not in a field, iframes the extension cannot enter, and the video can still show what was on the screen.
 
 ## What it does not do
 

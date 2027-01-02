@@ -96,4 +96,15 @@ describe('last export store', () => {
     await deleteLastExport();
     expect(await loadLastExport()).toBeUndefined();
   });
+
+  it('drops a stored ZIP after the TTL', async () => {
+    await saveLastExport({
+      filename: 'old.zip',
+      mime: 'application/zip',
+      bytes: new TextEncoder().encode('old').buffer,
+      savedAt: 1_000,
+    });
+    expect(await loadLastExport(100, 2_000)).toBeUndefined();
+  });
 });
+

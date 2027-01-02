@@ -7,25 +7,31 @@
  * Injected into ISOLATED world. Receives HMAC-signed MAIN notes
  * and forwards validated notes to the service worker.
  */
+import { nowMs } from '../lib/clock';
 import { pageEventChannel, verifyPagePayload } from '../lib/page-mac';
 import {
   captureKey,
   describeClickTarget,
-  keydownFieldType,
+  eventElement,
+  keydownFieldTypeOrUnknown,
 } from '../lib/describe-target';
 import { sanitizePageWorldEvent } from '../lib/page-event';
+import { ReplayGuard } from '../lib/replay-guard';
 import { cssPath } from '../lib/selector';
+import { collectSensitiveRects } from '../lib/sensitive-rects';
 
 export default defineUnlistedScript(() => {
   const w = window as Window & {
     __quietreplay_bridge?: boolean;
     __quietreplay_stop_bridge?: () => void;
+    __quietreplay_collect_rects?: (extra?: string[]) => ReturnType<typeof collectSensitiveRects>;
     __quietreplay_bridge_cfg?: {
       eventName: string;
       token: string;
       tabId: number;
       captureBodies?: boolean;
       handshakeNonce?: string;
+      channelId?: string;
     };
   };
   w.__quietreplay_stop_bridge?.();
@@ -35,6 +41,8 @@ export default defineUnlistedScript(() => {
 
   const abort = new AbortController();
   const handshakeKey = cfg.handshakeNonce ?? '';
+  const channelId = cfg.channelId ?? '';
+  const replay = new ReplayGuard();
 
   const send = (event: Record<string, unknown>) => {
     void chrome.runtime.sendMessage({
@@ -43,9 +51,24 @@ export default defineUnlistedScript(() => {
     });
   };
 
-  if (handshakeKey) {
+  const emitEnv = () => {
+    if (window !== window.top) return;
+    send({
+      kind: 'env',
+      t: nowMs(),
+      userAgent: navigator.userAgent,
+      viewport: [window.innerWidth, window.innerHeight],
+      dpr: window.devicePixelRatio || 1,
+      locale: navigator.language,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      url: location.href,
+      title: document.title,
+    });
+  };
+
+  if (handshakeKey && channelId) {
     document.addEventListener(
-      pageEventChannel(handshakeKey),
+      pageEventChannel(channelId),
       (ev) => {
         const detail = (ev as CustomEvent).detail as
           | { body?: string; mac?: string }
@@ -62,7 +85,11 @@ export default defineUnlistedScript(() => {
           }
           const clean = sanitizePageWorldEvent(parsed);
           if (!clean) return;
-          send({ ...clean, pageWorld: true });
+          const seq = typeof clean.seq === 'number' ? clean.seq : 0;
+          if (!replay.accept(channelId, seq)) return;
+          const { seq: _seq, ...rest } = clean;
+          void _seq;
+          send({ ...rest, pageWorld: true });
         });
       },
       { signal: abort.signal },
@@ -72,7 +99,7 @@ export default defineUnlistedScript(() => {
   document.addEventListener(
     'click',
     (ev) => {
-      const t = ev.target as Element | null;
+      const t = eventElement(ev);
       if (!t) return;
       const input =
         t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement
@@ -86,7 +113,7 @@ export default defineUnlistedScript(() => {
           : null;
       send({
         kind: 'click',
-        t: Date.now(),
+        t: nowMs(),
         selector: cssPath(t),
         text: describeClickTarget(t),
         inputType: control?.type,
@@ -100,13 +127,13 @@ export default defineUnlistedScript(() => {
   document.addEventListener(
     'keydown',
     (ev) => {
-      const t = ev.target as Element | null;
-      const fieldType = keydownFieldType(t);
-      const key = captureKey(ev.key, fieldType);
+      const t = eventElement(ev);
+      const fieldType = keydownFieldTypeOrUnknown(t);
+      const key = captureKey(ev.key, fieldType === 'password' ? 'password' : fieldType);
       if (!key) return;
       send({
         kind: 'keydown',
-        t: Date.now(),
+        t: nowMs(),
         selector: cssPath(t),
         text: describeClickTarget(t),
         inputType: fieldType,
@@ -116,23 +143,38 @@ export default defineUnlistedScript(() => {
     { capture: true, signal: abort.signal },
   );
 
-  window.addEventListener(
-    'load',
-    () => {
-      send({
-        kind: 'navigation',
-        t: Date.now(),
-        url: location.href,
-        title: document.title,
-      });
-    },
-    { signal: abort.signal },
-  );
+  const emitNav = () => {
+    send({
+      kind: 'navigation',
+      t: nowMs(),
+      url: location.href,
+      title: document.title,
+    });
+  };
 
+  window.addEventListener('load', emitNav, { signal: abort.signal });
+  window.addEventListener('hashchange', emitNav, { signal: abort.signal });
+
+  const origOpen = document.open.bind(document);
+  const origWrite = document.write.bind(document);
+  document.open = ((...args: Parameters<Document['open']>) => {
+    send({ kind: 'navigation', t: nowMs(), url: location.href, title: document.title });
+    return origOpen(...args);
+  }) as Document['open'];
+  document.write = ((...args: Parameters<Document['write']>) => {
+    send({ kind: 'navigation', t: nowMs(), url: location.href, title: document.title });
+    return origWrite(...args);
+  }) as Document['write'];
+
+  w.__quietreplay_collect_rects = (extra = []) => collectSensitiveRects(extra);
   w.__quietreplay_stop_bridge = () => {
     abort.abort();
+    document.open = origOpen as Document['open'];
+    document.write = origWrite as Document['write'];
     w.__quietreplay_bridge = false;
     delete w.__quietreplay_stop_bridge;
+    delete w.__quietreplay_collect_rects;
   };
   w.__quietreplay_bridge = true;
+  emitEnv();
 });

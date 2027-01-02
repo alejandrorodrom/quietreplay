@@ -11,6 +11,7 @@ import {
   QuietReplayBundleError,
   type BundleLoadError,
 } from '../../lib/bundle';
+import JSZip from 'jszip';
 import {
   curlCopyText,
   matchNetworkEvent,
@@ -27,9 +28,11 @@ import {
   type LoadedCase,
 } from '../../lib/load-case';
 import { coverageGaps } from '../../lib/coverage';
-import { loadLastExport } from '../../lib/last-export';
+import { LAST_EXPORT_TTL_MS, loadLastExport } from '../../lib/last-export';
+import { retentionMs } from '../../lib/settings';
+import { encryptZipBytes } from '../../lib/zip-crypto';
 import type { ReportJson } from '../../lib/report';
-import type { Locale, Settings } from '../../lib/types';
+import type { Locale, ManagedPolicy, Settings } from '../../lib/types';
 import type { MessageKey } from '../../locales/en';
 
 const CONSOLE_LEVEL_KEY: Record<string, MessageKey> = {
@@ -59,6 +62,7 @@ type SessionCase = {
 const cases: SessionCase[] = [];
 let activeId: string | null = null;
 let locale: Locale = 'en';
+let managed: ManagedPolicy = {};
 let mediaUrls: string[] = [];
 /** Epoch ms of report.window.from — maps absolute console times to relative. */
 let sessionBaseMs = 0;
@@ -469,12 +473,21 @@ function renderDetail() {
   const coverageNote = document.getElementById('coverage-note');
   if (coverageNote) {
     const bits: string[] = [];
-    if (report.coverage?.truncated) {
+    if (report.coverage?.truncated && report.coverage.dropped) {
       bits.push(
         report.coverage.dropped === 'bodies'
           ? t(locale, 'viewerCoverageBodiesDropped')
           : t(locale, 'viewerCoverageTruncated'),
       );
+    }
+    if (report.coverage?.lostTailMs) {
+      bits.push(t(locale, 'viewerCoverageLostTail'));
+    }
+    for (const origin of report.coverage?.deniedOrigins ?? []) {
+      bits.push(t(locale, 'viewerCoverageDenied', { origin }));
+    }
+    for (const origin of report.coverage?.unrecordedFrames ?? []) {
+      bits.push(t(locale, 'viewerCoverageFrame', { origin }));
     }
     /* Interrupted sessions appear as a timeline gap row, not in this note. */
     if (report.coverage?.videoLost) {
@@ -555,11 +568,12 @@ function renderDetail() {
     stepsEmpty.hidden = true;
     type TimelineRow =
       | { t: number; kind: 'step'; step: (typeof report.steps)[number] }
-      | { t: number; kind: 'gap'; text: string };
+      | { t: number; kind: 'gap'; text: string; dash?: boolean };
     const rows: TimelineRow[] = [
-      ...gaps.filter((gap) => gap.kind !== 'denied').map((gap) => ({
+      ...gaps.map((gap) => ({
         t: gap.t,
         kind: 'gap' as const,
+        dash: gap.kind === 'denied' || gap.kind === 'frame' || gap.kind === 'lost-tail',
         text:
           gap.kind === 'truncated'
             ? report.coverage?.dropped === 'bodies'
@@ -574,6 +588,10 @@ function renderDetail() {
                     origin: gap.origin ?? '',
                     duration: (gap.durationMs / 1000).toFixed(1),
                   })
+              : gap.kind === 'lost-tail'
+                ? t(locale, 'viewerCoverageLostTail')
+                : gap.kind === 'frame'
+                  ? t(locale, 'viewerCoverageFrame', { origin: gap.origin ?? '' })
               : gap.kind === 'interrupted'
                 ? gap.durationMs == null
                   ? t(locale, 'viewerCoverageInterrupted')
@@ -596,7 +614,7 @@ function renderDetail() {
       const li = document.createElement('li');
       const tEl = document.createElement('span');
       tEl.className = 't';
-      tEl.textContent = formatOffset(row.t);
+      tEl.textContent = row.kind === 'gap' && row.dash ? '—' : formatOffset(row.t);
       if (row.kind === 'gap') {
         li.className = 'coverage-gap';
         const prefix = document.createElement('span');
@@ -668,7 +686,111 @@ function renderDetail() {
   }
 
   renderConsole(c);
+  renderScreenshots(c);
+  renderReview(c);
+  if (managed.requireReviewBeforeShare) {
+    document.getElementById('review-panel')?.scrollIntoView({ block: 'start' });
+  }
   updateSyncHighlights();
+}
+
+function renderScreenshots(c: SessionCase) {
+  const panel = document.getElementById('screenshots-panel');
+  const list = document.getElementById('screenshots-list');
+  if (!panel || !list) return;
+  list.replaceChildren();
+  if (!c.loaded.screenshots.length) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+  document.getElementById('screenshots-heading')!.textContent = t(
+    locale,
+    'viewerReviewScreenshots',
+  );
+  for (const shot of c.loaded.screenshots) {
+    const url = URL.createObjectURL(shot.blob);
+    c.objectUrls.push(url);
+    const img = document.createElement('img');
+    img.src = url;
+    img.alt = shot.path;
+    list.append(img);
+  }
+}
+
+function reviewState(c: SessionCase): {
+  hiding: boolean;
+  video: boolean;
+} {
+  return {
+    hiding: Boolean(c.loaded.report.redaction.enabled),
+    video: Boolean(c.loaded.video),
+  };
+}
+
+function renderReview(c: SessionCase) {
+  const panel = document.getElementById('review-panel');
+  const list = document.getElementById('review-list');
+  if (!panel || !list) return;
+  panel.hidden = false;
+  document.getElementById('review-heading')!.textContent = t(
+    locale,
+    'viewerReviewTitle',
+  );
+  document.getElementById('review-network')!.textContent = t(
+    locale,
+    'viewerReviewViewNetwork',
+  );
+  document.getElementById('review-shots')!.textContent = t(
+    locale,
+    'viewerReviewViewShots',
+  );
+  document.getElementById('review-remove-video')!.textContent = t(
+    locale,
+    'viewerReviewRemoveVideo',
+  );
+  document.getElementById('review-confirm-label')!.textContent = t(
+    locale,
+    'viewerReviewConfirm',
+  );
+  document.getElementById('review-passphrase-label')!.textContent = t(
+    locale,
+    'viewerReviewPassphrase',
+  );
+  document.getElementById('review-passphrase-hint')!.textContent = t(
+    locale,
+    'viewerReviewPassphraseHint',
+  );
+  document.getElementById('review-save')!.textContent = t(
+    locale,
+    'viewerReviewSaveCopy',
+  );
+  const { hiding, video } = reviewState(c);
+  const hidden = hiding
+    ? t(locale, 'viewerReviewHidden')
+    : t(locale, 'viewerReviewVisible');
+  const rows: [string, string][] = [
+    [t(locale, 'viewerReviewClicks'), hidden],
+    [t(locale, 'viewerReviewConsole'), t(locale, 'viewerReviewVisible')],
+    [
+      t(locale, 'viewerReviewNetwork'),
+      hiding && c.loaded.report.files.har
+        ? t(locale, 'viewerReviewHidden')
+        : t(locale, 'viewerReviewVisible'),
+    ],
+    [t(locale, 'viewerReviewScreenshots'), hidden],
+    [
+      t(locale, 'viewerReviewVideo'),
+      video ? t(locale, 'viewerReviewVideoPlain') : t(locale, 'viewerReviewNoVideo'),
+    ],
+    [t(locale, 'viewerReviewFilename'), c.loaded.report.page.url || c.label],
+  ];
+  list.replaceChildren();
+  for (const [name, value] of rows) {
+    const li = document.createElement('li');
+    li.textContent = `${name}: ${value}`;
+    list.append(li);
+  }
 }
 
 function renderConsole(c: SessionCase) {
@@ -1302,9 +1424,9 @@ async function showSavedFileHint() {
 }
 
 async function openLastExport() {
-  const row = await loadLastExport();
+  const row = await loadLastExport(retentionMs(managed, LAST_EXPORT_TTL_MS));
   if (!row) {
-    fileInput.click();
+    await showSavedFileHint();
     return;
   }
   const bytes = new Uint8Array(row.bytes);
@@ -1318,8 +1440,9 @@ async function boot() {
   try {
     const res = (await chrome.runtime.sendMessage({
       type: 'qr:get-status',
-    })) as { settings: Settings };
+    })) as { settings: Settings; managed?: ManagedPolicy };
     locale = res.settings.locale;
+    managed = res.managed ?? {};
   } catch {
     locale = 'en';
   }
@@ -1338,5 +1461,62 @@ async function boot() {
 document.getElementById('open-saved-file')?.addEventListener('click', () => {
   fileInput.click();
 });
+
+document.getElementById('review-network')?.addEventListener('click', () => {
+  document.getElementById('failed-heading')?.scrollIntoView({ block: 'start' });
+});
+document.getElementById('review-shots')?.addEventListener('click', () => {
+  document.getElementById('screenshots-panel')?.scrollIntoView({ block: 'start' });
+});
+document.getElementById('review-remove-video')?.addEventListener('click', () => {
+  const c = activeCase();
+  if (!c) return;
+  c.loaded.video = null;
+  c.loaded.report.files.video = null;
+  renderDetail();
+});
+document.getElementById('review-save')?.addEventListener('click', () => {
+  void saveShareCopy();
+});
+
+async function saveShareCopy() {
+  const status = document.getElementById('review-status');
+  const confirm = document.getElementById('review-confirm') as HTMLInputElement | null;
+  const pass = document.getElementById('review-passphrase') as HTMLInputElement | null;
+  const c = activeCase();
+  if (!c || !status) return;
+  if (!confirm?.checked) {
+    status.textContent = t(locale, 'viewerReviewNeedConfirm');
+    return;
+  }
+  try {
+    let bytes = new Uint8Array(await c.loaded.sourceBlob.arrayBuffer());
+    if (!c.loaded.video) {
+      const zip = await JSZip.loadAsync(c.loaded.sourceBlob);
+      zip.remove('video.webm');
+      bytes = new Uint8Array(await zip.generateAsync({ type: 'arraybuffer' }));
+    }
+    const passphrase = pass?.value ?? '';
+    let blob: Blob;
+    let filename = `${c.label.replace(/[^\w.-]+/g, '-') || 'quietreplay'}-share.zip`;
+    if (passphrase) {
+      const packed = await encryptZipBytes(bytes, passphrase);
+      const copy = new Uint8Array(packed.byteLength);
+      copy.set(packed);
+      blob = new Blob([copy], { type: 'application/octet-stream' });
+      filename = filename.replace(/\.zip$/, '.qrenc');
+    } else {
+      const copy = new Uint8Array(bytes.byteLength);
+      copy.set(bytes);
+      blob = new Blob([copy], { type: 'application/zip' });
+    }
+    const url = URL.createObjectURL(blob);
+    await chrome.downloads.download({ url, filename, saveAs: false });
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    status.textContent = t(locale, 'viewerReviewSaved');
+  } catch {
+    status.textContent = t(locale, 'viewerReviewFailed');
+  }
+}
 
 void boot();

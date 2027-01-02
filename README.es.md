@@ -136,14 +136,16 @@ La primera vez que pulsas **Grabar**, y solo si nunca guardaste esta elección, 
 | Cada tecla que pulsas. En un campo de contraseña la nota es `*`. En los demás campos es la tecla, salvo que ocultar esté activado: entonces las letras de los campos de texto también son `*`. Mayús, Ctrl, Alt y la tecla Comando solas no se anotan. El espacio se escribe como Space. | Otras pestañas (capturas en beta: mantén visible la pestaña grabada para que Chrome no capture otra ventana) |
 | Cada vez que la página cambia de dirección, con la dirección y el título | Imágenes, estilos y otros archivos que el navegador carga por su cuenta |
 | Los errores que encuentra la página | Las direcciones de la propia QuietReplay |
-| Los mensajes que la página escribe para sí misma (lo que un desarrollador llama consola). Una página hostil puede falsificar esas notas, y también las de red y de error. | |
+| Los mensajes que la página escribe para sí misma (lo que un desarrollador llama consola). Una página hostil puede falsificar, tirar o repetir esas notas, y también las de red y de error. | Lo que ocurre solo dentro de un shadow DOM cerrado (el clic se nombra por el anfitrión), el visor de PDF, arrastrar y soltar, subir un archivo y el desplazamiento. |
 | Las peticiones que hace la página. Una petición «no cargó» si falló o si el sitio respondió con un error. | |
 | Capturas al hacer clic, al cambiar de página y una al parar. Como mucho, una cada 2 segundos. | |
 | Un video de esa pestaña, si **Grabar un video** está activado y la grabación sale bien | |
 
 Ocultar, cuando lo activas, tapa en el archivo textos privados habituales: correos, teléfonos, números de tarjeta, direcciones IP, contraseñas dentro de una dirección web y cadenas largas que parecen un secreto. También tapa cabeceras de petición que llevan un inicio de sesión, una cookie o un token. Puede dejar fuera algo que tú consideres privado, y puede tapar algo que querías conservar (un correo, por ejemplo). También se aplican las líneas de **Palabras que quieres ocultar en el archivo**.
 
-Las capturas ponen borrosos los campos de texto, las áreas de texto y las **Zonas que quieres ver borrosas**. El desenfoque es solo para la foto. El video queda como viste la pantalla.
+Las capturas tapan los campos de texto, las áreas de texto y las **Zonas que quieres ver borrosas** en la foto. La página no se pone borrosa. El video queda como viste la pantalla.
+
+Si tu organización administra QuietReplay, Ajustes muestra **Administrado por tu organización** en las opciones bloqueadas. Los administradores pueden fijar `forceHiding`, `disableVideo`, `disableNetworkBodies`, `disableRecoveryCopy`, `downloadSubfolder`, `retentionHours` y `requireReviewBeforeShare` con Chrome Enterprise o `ExtensionSettings` de Edge, y pueden bloquear sitios con `runtime_blocked_hosts`.
 
 ## El archivo
 
@@ -170,6 +172,8 @@ En el informe legible, un paso es uno de estos: **Clic en «…»**, **Clic en l
 Desde la ventana de QuietReplay, elige **Ver un archivo guardado**. El título de la página es **Archivos guardados**, con el logo de QuietReplay al lado. No se sube nada.
 
 **Abrir archivos**, o suelta un archivo en cualquier parte de la página. Puedes abrir varios a la vez.
+
+Cuando hay una grabación abierta, **Revisar antes de compartir** dice si los clics, los mensajes, la lista de red, las capturas, el video y el nombre del archivo están ocultos. Usa **Ver lista de red**, **Ver capturas** y **Quitar el video**, marca **He revisado el contenido** y luego **Guardar una copia para compartir**. Una frase secreta opcional cifra esa copia.
 
 - Una grabación se abre como un elemento en **Grabaciones**.
 - Un archivo que contiene varias grabaciones las abre todas. Si **Título** está vacío, se rellena con el título guardado en ese archivo.

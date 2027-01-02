@@ -83,7 +83,8 @@ describe('viewer behavior', () => {
     const source = html('entrypoints/viewer/main.ts');
     expect(source).toContain('loadLastExport');
     expect(source).toContain("params.get('last') === '1'");
-    expect(source).toContain("gap.kind !== 'denied'");
+    expect(source).toContain("gap.kind === 'denied'");
+    expect(html('entrypoints/viewer/index.html')).toContain('id="review-panel"');
     expect(source).toContain('viewerCoverageHidingOff');
     expect(t('en', 'viewerEmptySaved')).toContain('Downloads/{folder}');
     expect(t('en', 'viewerSelectCase')).toContain('drop a file');

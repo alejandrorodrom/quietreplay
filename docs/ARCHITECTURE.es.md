@@ -48,7 +48,12 @@ usuario en una página web normal y escribe un ZIP local (el HAR y el vídeo vie
 | Proceso de extensión ↔ página | La página no es de confianza; el bridge no debe exfiltrar; CSP `connect-src 'none'` |
 | Extensión ↔ disco | Carpeta Downloads controlada por el usuario |
 | Extensión ↔ red | **Ninguna** hacia backends QuietReplay; la página puede seguir haciendo sus propias peticiones |
-| Storage de ajustes | `chrome.storage` local al perfil del navegador |
+| Storage de ajustes | `chrome.storage.local` para el usuario; `chrome.storage.managed` para la política de la organización, que gana |
+| Mundo MAIN | No es de confianza. Las notas de consola, errores, fetch y XHR se pueden falsificar. La clave HMAC no puede permanecer secreta en MAIN |
+| Puente aislado | Clics, teclas y la primera nota `env`. La página no puede leer el token de captura |
+| `chrome.storage.session` | Espejo de notas por pestaña si se reinicia el service worker. Sin cuerpos de petición |
+| IndexedDB `quietreplay` | Puntos de recuperación, ocultos si ocultar está activado, caducan por TTL |
+| IndexedDB `quietreplay-export` | Último ZIP guardado para **Abrir en el visor**, caduca por TTL |
 
 ## Build
 

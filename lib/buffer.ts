@@ -31,7 +31,9 @@ export class CircularBuffer {
 
   push(event: CapturedEvent): PushOutcome {
     if (this.events.length >= MAX_CAPTURE_EVENTS) {
-      const dropped = this.events.shift();
+      const dropAt = this.events.findIndex((row) => row.kind !== 'env');
+      const dropped =
+        dropAt >= 0 ? this.events.splice(dropAt, 1)[0] : this.events.shift();
       this.events.push(event);
       return { result: 'trimmed', dropped };
     }

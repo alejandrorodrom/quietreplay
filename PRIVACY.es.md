@@ -13,7 +13,9 @@ QuietReplay no recoge, no envía y no vende tus datos.
 - Si la grabación llega a un límite de tamaño, QuietReplay conserva las notas más recientes, o quita cuerpos antiguos si ese es el límite alcanzado. El informe guardado dice que ocurrió.
 - Si ocultar está apagado, la lista de red y Copiar como curl pueden contener cabeceras Authorization, cookies y claves de API.
 - Mientras una pestaña graba, QuietReplay guarda una copia de recuperación de las notas en IndexedDB de este navegador para restaurarlas si Chrome reinicia el grabador. Esa copia usa el mismo ocultado que el archivo cuando ocultar está activado, incluidas las direcciones de petición que emparejan cuerpos de respuesta tardíos. Se borra al guardar, descartar o cerrar la grabación, y cuando tiene un día. Si el navegador arranca de nuevo, QuietReplay primero escribe esa copia como ZIP en Descargas y después borra la copia de recuperación. Si esa descarga falla, la copia se queda hasta el siguiente arranque. No se sube.
-- Las notas de red, de consola y de error vienen de la página. Una página hostil puede falsificar esas notas. Los clics y las teclas se anotan en el puente aislado.
+- Las notas de red, de consola y de error vienen de la página. Una página hostil puede falsificar esas notas, tirarlas o repetirlas. El saludo y el contador por mensaje suben el listón; no hacen fiables las notas del mundo de la página frente a una página hostil. Los clics y las teclas se anotan en el puente aislado.
+- Tras guardar, QuietReplay guarda el último ZIP en IndexedDB (`quietreplay-export`) para que **Abrir en el visor** pueda abrirlo. Esa copia caduca al cabo de un día, o antes si la organización fijó una retención más corta. No se sube.
+- Las capturas tapan campos de contraseña y de texto en la foto cuando ocultar está activado. El texto visible que no está en un campo, los marcos a los que la extensión no puede entrar y el video pueden seguir mostrando lo que había en pantalla.
 
 ## Qué no hace
 

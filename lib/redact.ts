@@ -15,9 +15,13 @@ import {
   isSensitiveKey,
   JWT_RE,
   luhnValid,
+  BR_CPF_RE,
+  GRAPHQL_SENSITIVE_ARG_RE,
+  IBAN_RE,
   PE_DNI_BARE_RE,
   PE_DNI_RE,
   PE_PHONE_RE,
+  PE_RUC_RE,
   PEM_RE,
   PHONE_RE,
   REDACTED,
@@ -61,13 +65,40 @@ function redactHighEntropyTokens(text: string): string {
   );
 }
 
+function foldFullwidth(text: string): string {
+  return text.replace(/[\uFF01-\uFF5E]/g, (ch) =>
+    String.fromCharCode(ch.charCodeAt(0) - 0xfee0),
+  ).replace(/\u3000/g, ' ');
+}
+
+function redactBase64Payload(text: string, customRules: CustomRedactionRule[]): string {
+  return text.replace(/\b[A-Za-z0-9+/]{40,}={0,2}\b/g, (m) => {
+    const decoded = decodeBase64Utf8(m);
+    if (decoded == null) return m;
+    const trimmed = decoded.trim();
+    if (
+      !(
+        trimmed.startsWith('{') ||
+        trimmed.startsWith('[') ||
+        trimmed.startsWith('<') ||
+        /SAML|password|token/i.test(trimmed)
+      )
+    ) {
+      return m;
+    }
+    const redacted = redactBody(decoded, trimmed.startsWith('<') ? 'application/xml' : undefined, customRules);
+    if (redacted === decoded) return m;
+    return encodeBase64Utf8(redacted);
+  });
+}
+
 /** Redact free-form text (URLs, bodies, console args, etc.). */
 export function redactText(
   input: string,
   customRules: CustomRedactionRule[] = [],
 ): string {
   if (!input) return input;
-  let t = input;
+  let t = foldFullwidth(input);
   t = t.replace(PEM_RE, REDACTED);
   t = t.replace(JWT_RE, REDACTED);
   t = t.replace(BEARER_RE, `Bearer ${REDACTED}`);
@@ -80,8 +111,18 @@ export function redactText(
   t = t.replace(PE_PHONE_RE, REDACTED);
   t = t.replace(PE_DNI_RE, REDACTED);
   t = t.replace(PE_DNI_BARE_RE, REDACTED);
+  t = t.replace(PE_RUC_RE, REDACTED);
+  t = t.replace(BR_CPF_RE, REDACTED);
+  t = t.replace(IBAN_RE, REDACTED);
+  if (t.includes('(')) {
+    t = t.replace(
+      GRAPHQL_SENSITIVE_ARG_RE,
+      (_m, key: string) => `${key}: "${REDACTED}"`,
+    );
+  }
   t = t.replace(IPV4_RE, REDACTED);
   t = t.replace(IPV6_RE, REDACTED);
+  t = redactBase64Payload(t, customRules);
   t = redactHighEntropyTokens(t);
   t = applyCustom(t, customRules);
   return t;
@@ -219,27 +260,72 @@ function redactXmlAttrs(attrs: string, customRules: CustomRedactionRule[]): stri
   );
 }
 
+function localTag(tag: string): string {
+  return tag.includes(':') ? tag.slice(tag.indexOf(':') + 1) : tag;
+}
+
+function findMatchingClose(xml: string, tag: string, from: number): number {
+  const openRe = new RegExp(`<${tag}(?=[\\s>/])`, 'gi');
+  const closeRe = new RegExp(`</${tag}\\s*>`, 'gi');
+  let depth = 1;
+  let i = from;
+  while (i < xml.length && depth > 0) {
+    openRe.lastIndex = i;
+    closeRe.lastIndex = i;
+    const nextOpen = openRe.exec(xml);
+    const nextClose = closeRe.exec(xml);
+    if (!nextClose) return -1;
+    if (nextOpen && nextOpen.index < nextClose.index) {
+      depth++;
+      i = nextOpen.index + 1;
+    } else {
+      depth--;
+      if (depth === 0) return nextClose.index;
+      i = nextClose.index + 1;
+    }
+  }
+  return -1;
+}
+
+function redactSensitiveXmlBlocks(raw: string): string {
+  const openRe = /<([A-Za-z_][\w:.-]*)(\s[^>]*)?>/g;
+  let out = '';
+  let cursor = 0;
+  let match: RegExpExecArray | null;
+  while ((match = openRe.exec(raw))) {
+    const tag = match[1]!;
+    if (!(isSensitiveKey(localTag(tag)) || isSensitiveKey(tag))) continue;
+    const innerStart = match.index + match[0].length;
+    const closeAt = findMatchingClose(raw, tag, innerStart);
+    if (closeAt < 0) continue;
+    out += raw.slice(cursor, innerStart) + REDACTED;
+    const closeTag = raw.slice(closeAt).match(/^<\/[^>]+>/)?.[0] ?? `</${tag}>`;
+    out += closeTag;
+    cursor = closeAt + closeTag.length;
+    openRe.lastIndex = cursor;
+  }
+  out += raw.slice(cursor);
+  return out;
+}
+
 function redactXml(raw: string, customRules: CustomRedactionRule[]): string {
-  let out = raw.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_full, inner: string) => {
-    return `<![CDATA[${redactText(inner, customRules)}]]>`;
-  });
-  out = out.replace(
+  let out = raw.replace(
     /<([A-Za-z_][\w:.-]*)(\s[^>]*)>/g,
     (full, tag: string, attrs: string) => {
       if (full.startsWith('</') || full.startsWith('<!')) return full;
       return `<${tag}${redactXmlAttrs(attrs, customRules)}>`;
     },
   );
+  out = redactSensitiveXmlBlocks(out);
+  out = out.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_full, inner: string) => {
+    return `<![CDATA[${redactText(inner, customRules)}]]>`;
+  });
   let prev = '';
   while (prev !== out) {
     prev = out;
     out = out.replace(
       /<([A-Za-z_][\w:.-]*)(\s[^>]*)?>([^<]*)<\/\1>/g,
       (_full, tag: string, attrs: string | undefined, inner: string) => {
-        const local = tag.includes(':') ? tag.slice(tag.indexOf(':') + 1) : tag;
-        if (isSensitiveKey(local) || isSensitiveKey(tag)) {
-          return `<${tag}${attrs ?? ''}>${REDACTED}</${tag}>`;
-        }
         return `<${tag}${attrs ?? ''}>${redactText(inner, customRules)}</${tag}>`;
       },
     );
@@ -266,9 +352,9 @@ export function redactParamString(
   const params = new URLSearchParams(raw);
   const out = new URLSearchParams();
   for (const [k, v] of params.entries()) {
-    const decoded = decodeURIComponentSafe(v);
+    const decoded = decodeRepeated(v);
     const hide =
-      isSensitiveKey(k) || isSensitiveKey(decodeURIComponentSafe(k));
+      isSensitiveKey(k) || isSensitiveKey(decodeRepeated(k));
     out.append(k, hide ? REDACTED : redactNestedValue(decoded, customRules));
   }
   return decodeRedacted(out.toString());
@@ -370,10 +456,16 @@ export function redactConsoleArg(
       // truncated or invalid JSON: fall through to text rules
     }
   }
-  t = t.replace(ABS_URL_RE, (url) => redactUrl(url, customRules));
-  t = t.replace(PATH_QUERY_RE, (_m, lead: string, path: string) => {
-    return lead + redactUrl(path, customRules);
-  });
+  t = foldFullwidth(t);
+  for (let i = 0; i < 3; i++) {
+    t = t.replace(ABS_URL_RE, (url) => redactUrl(url, customRules));
+    t = t.replace(PATH_QUERY_RE, (_m, lead: string, path: string) => {
+      return lead + redactUrl(path, customRules);
+    });
+    const decoded = decodeRepeated(t);
+    if (decoded === t) break;
+    t = decoded;
+  }
   t = t.replace(QUOTED_PAIR_RE, (m, key: string) =>
     isSensitiveKey(key) ? `"${key}":"${REDACTED}"` : m,
   );
@@ -394,6 +486,17 @@ function decodeURIComponentSafe(value: string): string {
   }
 }
 
+function decodeRepeated(value: string): string {
+  let current = value;
+  for (let i = 0; i < 4; i++) {
+    if (!/%[0-9A-Fa-f]{2}/.test(current)) break;
+    const next = decodeURIComponentSafe(current);
+    if (next === current) break;
+    current = next;
+  }
+  return current;
+}
+
 function redactNestedValue(
   value: string,
   customRules: CustomRedactionRule[],
@@ -401,9 +504,26 @@ function redactNestedValue(
   if (/^https?:\/\//i.test(value) || (value.includes('?') && value.includes('='))) {
     return redactUrl(value, customRules);
   }
+  if (/^[^=&\s]+=/.test(value) && value.includes('=')) {
+    return redactParamString(value, customRules);
+  }
   if (/%[0-9A-Fa-f]{2}/.test(value)) {
-    const decoded = decodeURIComponentSafe(value);
+    const decoded = decodeRepeated(value);
     if (decoded !== value) return redactNestedValue(decoded, customRules);
+  }
+  const asB64 = decodeBase64Utf8(value);
+  if (
+    asB64 &&
+    (asB64.trim().startsWith('{') ||
+      asB64.trim().startsWith('[') ||
+      asB64.trim().startsWith('<'))
+  ) {
+    const redacted = redactBody(
+      asB64,
+      asB64.trim().startsWith('<') ? 'application/xml' : undefined,
+      customRules,
+    );
+    return redacted === asB64 ? value : encodeBase64Utf8(redacted);
   }
   return redactText(value, customRules);
 }
@@ -417,9 +537,9 @@ export function redactUrl(
     const pairs = [...u.searchParams.entries()];
     u.search = '';
     for (const [key, value] of pairs) {
-      const decoded = decodeURIComponentSafe(value);
+      const decoded = decodeRepeated(value);
       const hide =
-        isSensitiveKey(key) || isSensitiveKey(decodeURIComponentSafe(key));
+        isSensitiveKey(key) || isSensitiveKey(decodeRepeated(key));
       u.searchParams.append(
         key,
         hide ? REDACTED : redactNestedValue(decoded, customRules),

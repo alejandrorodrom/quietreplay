@@ -115,9 +115,10 @@ export type SaveSessionResult = {
 export function sessionExpired(
   session: PersistedSession,
   now = Date.now(),
+  ttlMs = SESSION_TTL_MS,
 ): boolean {
   if (!session.savedAt) return true;
-  return now - session.savedAt > SESSION_TTL_MS;
+  return now - session.savedAt > ttlMs;
 }
 
 async function putSession(session: PersistedSession): Promise<void> {
@@ -218,11 +219,12 @@ export async function deleteAllSessions(): Promise<void> {
 
 export async function deleteExpiredSessions(
   now = Date.now(),
+  ttlMs = SESSION_TTL_MS,
 ): Promise<number[]> {
   const rows = await loadAllSessions();
   const dropped: number[] = [];
   for (const row of rows) {
-    if (!sessionExpired(row, now)) continue;
+    if (!sessionExpired(row, now, ttlMs)) continue;
     dropped.push(row.tabId);
     await deleteSession(row.tabId);
   }

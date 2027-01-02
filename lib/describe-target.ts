@@ -194,6 +194,28 @@ function describeFieldShell(shell: Element): string {
   return firstNonEmpty(attr(shell, 'aria-label'), attr(shell, 'title'));
 }
 
+export function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement
+  ) {
+    return true;
+  }
+  if (target instanceof HTMLElement && target.isContentEditable) return true;
+  const ce = target.getAttribute('contenteditable');
+  if (ce === '' || ce === 'true' || ce === 'plaintext-only') return true;
+  if (target.closest('[contenteditable]')) return true;
+  const role = target.getAttribute('role');
+  if (role === 'textbox' || role === 'searchbox' || role === 'combobox') {
+    return true;
+  }
+  // Custom-element hosts (including closed shadow roots) may hide a field.
+  if (target.tagName.includes('-')) return true;
+  return false;
+}
+
 function describeInteractive(el: Element): string {
   const tag = el.tagName.toLowerCase();
   if (
@@ -202,6 +224,14 @@ function describeInteractive(el: Element): string {
     el instanceof HTMLSelectElement
   ) {
     return describeControl(el);
+  }
+  if (isEditableTarget(el)) {
+    return firstNonEmpty(
+      attr(el, 'aria-label'),
+      labelledByText(el),
+      attr(el, 'title'),
+      attr(el, 'placeholder'),
+    );
   }
   if (tag === 'img' || el.getAttribute('role') === 'img') {
     return firstNonEmpty(attr(el, 'alt'), attr(el, 'aria-label'), attr(el, 'title'));
@@ -220,6 +250,24 @@ function describeInteractive(el: Element): string {
  */
 export function describeClickTarget(el: Element | null): string | undefined {
   if (!el || el.nodeType !== 1) return undefined;
+
+  if (isEditableTarget(el)) {
+    const host =
+      el.closest('[contenteditable]') ??
+      (el instanceof HTMLElement && el.isContentEditable ? el : el);
+    const label = firstNonEmpty(
+      attr(host, 'aria-label'),
+      labelledByText(host),
+      attr(host, 'title'),
+      attr(host, 'placeholder'),
+      host instanceof HTMLInputElement ||
+        host instanceof HTMLTextAreaElement ||
+        host instanceof HTMLSelectElement
+        ? describeControl(host)
+        : '',
+    );
+    return label || undefined;
+  }
 
   const interactive = el.closest(INTERACTIVE);
   if (interactive) {
@@ -241,7 +289,7 @@ export function describeClickTarget(el: Element | null): string | undefined {
   const local = firstNonEmpty(
     attr(el, 'aria-label'),
     attr(el, 'title'),
-    visibleText(el),
+    isEditableTarget(el) ? '' : visibleText(el),
   );
   return local || undefined;
 }
@@ -288,8 +336,16 @@ export function keydownFieldType(
   if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
     return target.type;
   }
+  if (target instanceof HTMLSelectElement) return 'select';
   if (target instanceof HTMLElement && target.isContentEditable) {
     return 'contenteditable';
+  }
+  if (target instanceof Element) {
+    const ce = target.getAttribute('contenteditable');
+    if (ce === '' || ce === 'true' || ce === 'plaintext-only') {
+      return 'contenteditable';
+    }
+    if (target.closest('[contenteditable]')) return 'contenteditable';
   }
   return undefined;
 }
@@ -304,7 +360,30 @@ export function maybeMaskKey(
   if (key.length !== 1) return key;
   if (inputType === 'password') return '*';
   if (!obfuscate) return key;
+  if (inputType === 'unknown') return '*';
   if (inputType === undefined) return key;
   if (NON_TEXT_INPUT.has(inputType)) return key;
   return '*';
+}
+
+/** Resolve the real event target, including inside open shadow roots. */
+export function eventElement(ev: Event): Element | null {
+  const path = typeof ev.composedPath === 'function' ? ev.composedPath() : [];
+  for (const node of path) {
+    if (node instanceof Element) return node;
+    if (node instanceof Node && node.parentElement) return node.parentElement;
+  }
+  const t = ev.target;
+  if (t instanceof Element) return t;
+  return null;
+}
+
+/** Field type for a keydown, failing closed when the target is editable. */
+export function keydownFieldTypeOrUnknown(
+  target: EventTarget | null,
+): string | undefined {
+  const known = keydownFieldType(target);
+  if (known) return known;
+  if (isEditableTarget(target)) return 'unknown';
+  return undefined;
 }

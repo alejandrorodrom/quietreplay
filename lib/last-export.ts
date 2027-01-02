@@ -7,7 +7,11 @@ export type LastExport = {
   filename: string;
   mime: string;
   bytes: ArrayBuffer;
+  savedAt?: number;
 };
+
+/** Default lifetime of the IndexedDB copy used by Open in viewer. */
+export const LAST_EXPORT_TTL_MS = 24 * 60 * 60 * 1000;
 
 const DB_NAME = 'quietreplay-export';
 const STORE = 'last';
@@ -43,19 +47,31 @@ export async function saveLastExport(row: LastExport): Promise<void> {
   const db = await openDb();
   try {
     const tx = db.transaction(STORE, 'readwrite');
-    await idbReq(tx.objectStore(STORE).put(row, KEY));
+    await idbReq(
+      tx.objectStore(STORE).put({ ...row, savedAt: row.savedAt ?? Date.now() }, KEY),
+    );
   } finally {
     db.close();
   }
 }
 
-export async function loadLastExport(): Promise<LastExport | undefined> {
+export async function loadLastExport(
+  ttlMs = LAST_EXPORT_TTL_MS,
+  now = Date.now(),
+): Promise<LastExport | undefined> {
   if (!hasIdb()) return undefined;
   const db = await openDb();
   try {
     const tx = db.transaction(STORE, 'readonly');
-    const row = await idbReq(tx.objectStore(STORE).get(KEY));
-    return (row as LastExport | undefined) ?? undefined;
+    const row = (await idbReq(tx.objectStore(STORE).get(KEY))) as
+      | LastExport
+      | undefined;
+    if (!row) return undefined;
+    if (row.savedAt && now - row.savedAt > ttlMs) {
+      await deleteLastExport();
+      return undefined;
+    }
+    return row;
   } finally {
     db.close();
   }

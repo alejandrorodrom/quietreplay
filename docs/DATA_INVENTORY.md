@@ -1,0 +1,17 @@
+# Data inventory
+
+[Español](./DATA_INVENTORY.es.md)
+
+QuietReplay keeps data only on the computer. Nothing is sent to a QuietReplay server.
+
+| Store | What | Lifetime |
+|-------|------|----------|
+| Downloads ZIP | Report, events, console, optional HAR, screenshots, optional video | Until the user deletes the file |
+| IndexedDB `quietreplay` / `sessions` | Recovery checkpoint while a tab is recording | Deleted on save, discard, or after retention (default 24 h) |
+| IndexedDB `quietreplay-export` / `last` | Last saved ZIP for **Open in viewer** | Default 24 h, or `retentionHours` from organization policy |
+| `chrome.storage.local` `quietreplay.settings` | User settings | Until the user changes them or uninstalls |
+| `chrome.storage.managed` | Organization policy | Controlled by the administrator |
+| `chrome.storage.session` armed + per-tab notes | In-session recovery if the service worker restarts | Cleared when the browser session ends |
+| `chrome.storage.local` last-save notice | File name and folder shown in the popup | Until the next recording or Discard |
+
+Page-world notes (console, errors, fetch, XHR) can contain whatever the page chose to log or send. Hiding, when on, covers common secret patterns. The video is the screen as seen.

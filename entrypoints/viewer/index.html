@@ -152,6 +152,32 @@
           </aside>
         </div>
 
+        <section id="review-panel" class="review-panel" hidden aria-labelledby="review-heading">
+          <h3 id="review-heading">Review before sharing</h3>
+          <ul id="review-list" class="plain-list"></ul>
+          <div class="review-actions">
+            <button type="button" id="review-network" class="btn">View network list</button>
+            <button type="button" id="review-shots" class="btn">View screenshots</button>
+            <button type="button" id="review-remove-video" class="btn">Remove video</button>
+          </div>
+          <label class="review-confirm">
+            <input type="checkbox" id="review-confirm" />
+            <span id="review-confirm-label">I reviewed the contents</span>
+          </label>
+          <div class="field">
+            <label for="review-passphrase" id="review-passphrase-label">Optional passphrase</label>
+            <input type="password" id="review-passphrase" autocomplete="new-password" />
+            <span id="review-passphrase-hint" class="hint"></span>
+          </div>
+          <button type="button" id="review-save" class="btn primary">Save a copy to share</button>
+          <p id="review-status" class="hint" role="status"></p>
+        </section>
+
+        <section id="screenshots-panel" class="screenshots-panel" hidden aria-labelledby="screenshots-heading">
+          <h3 id="screenshots-heading">Screenshots</h3>
+          <div id="screenshots-list" class="screenshots-list"></div>
+        </section>
+
         <div class="log-dock">
           <section class="log-pane" aria-labelledby="console-heading">
             <div class="log-head">

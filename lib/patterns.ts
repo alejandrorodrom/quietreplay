@@ -147,6 +147,19 @@ export const PE_DNI_BARE_RE = /\b(?!(?:19|20)\d{6})\d{8}\b/g;
 export const CARD_CANDIDATE_RE =
   /\b(?:\d[ -]*?){13,19}\b/g;
 
+/** Peru RUC: 11 digits starting with 10, 15, 16, 17 or 20. */
+export const PE_RUC_RE = /\b(?:10|15|16|17|20)\d{9}\b/g;
+
+/** Brazil CPF, formatted or bare 11 digits. */
+export const BR_CPF_RE =
+  /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g;
+
+/** IBAN: country code, check digits, then 11–30 alphanumerics. */
+export const IBAN_RE = /\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/g;
+
+export const GRAPHQL_SENSITIVE_ARG_RE =
+  /\b(password|passwd|pwd|secret|token|api[_-]?key|authorization|otp|pin)\s*:\s*("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,)}]+)/gi;
+
 export const REDACTED = '[REDACTED]';
 
 export function luhnValid(digits: string): boolean {

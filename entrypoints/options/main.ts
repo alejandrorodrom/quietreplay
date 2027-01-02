@@ -5,6 +5,7 @@
 
 import { t } from '../../lib/i18n';
 import type { Locale, Settings } from '../../lib/types';
+import type { LoadedSettings } from '../../lib/settings';
 
 const form = document.getElementById('options-form') as HTMLFormElement;
 const localeEl = document.getElementById('locale') as HTMLSelectElement;
@@ -70,7 +71,33 @@ function applyLabels(locale: Locale) {
   updateHidingVideoWarning(locale);
 }
 
-function fill(settings: Settings) {
+function applyManagedLocks(settings: LoadedSettings) {
+  const locale = settings.locale;
+  const lock = (el: HTMLInputElement, locked: boolean, hintId: string) => {
+    el.disabled = locked;
+    const hint = document.getElementById(hintId);
+    if (!hint) return;
+    hint.hidden = !locked;
+    hint.textContent = locked ? t(locale, 'managedByOrg') : '';
+  };
+  lock(bodiesEl, Boolean(settings.locked?.captureBodies), 'capture-bodies-managed');
+  lock(videoEl, Boolean(settings.locked?.videoEnabled), 'video-managed');
+  lock(
+    obfuscationEl,
+    Boolean(settings.locked?.obfuscationEnabled),
+    'obfuscation-managed',
+  );
+  folderEl.disabled = Boolean(settings.locked?.downloadSubfolder);
+  const folderHint = document.getElementById('folder-managed');
+  if (folderHint) {
+    folderHint.hidden = !settings.locked?.downloadSubfolder;
+    folderHint.textContent = settings.locked?.downloadSubfolder
+      ? t(locale, 'managedByOrg')
+      : '';
+  }
+}
+
+function fill(settings: LoadedSettings) {
   localeEl.value = settings.locale;
   bodiesEl.checked = settings.captureBodies;
   videoEl.checked = settings.videoEnabled;
@@ -86,12 +113,13 @@ function fill(settings: Settings) {
     settings.customRedactionRules.length > 0 ||
     settings.customBlurSelectors.length > 0;
   applyLabels(settings.locale);
+  applyManagedLocks(settings);
 }
 
 async function load() {
   const res = (await chrome.runtime.sendMessage({
     type: 'qr:get-status',
-  })) as { settings: Settings };
+  })) as { settings: LoadedSettings };
   fill(res.settings);
 }
 

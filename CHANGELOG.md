@@ -7,8 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 [Español](./CHANGELOG.es.md)
 
-## [Unreleased]
-
 ## [2.1.2] - 2027-01-01
 
 ### Added
@@ -28,9 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Page-world notes still use a handshake, a per-message counter, and a channel name that does not include the key. A hostile page can still forge or drop those notes
+- Settings can be locked by organization policy (`storage.managed`)
+- Recording and screenshot covering also run in frames the extension can enter. Frames without access are named in the report
+- The viewer has a **Review before sharing** screen. The report lists **What was not hidden**
 - Hitting 8,000 notes keeps the latest notes. Hitting the saved-page-data limit drops older request and response bodies and keeps the notes. The popup says which limit was hit
 - Recovery copies key late response bodies by request id, so hiding can cover the stored keys
-- Page notes travel as signed events. The page still cannot be trusted for network, console, or errors
+- Page notes travel with a handshake. The page still cannot be trusted for network, console, or errors
 - Cross-origin navigation is recorded as its own stop reason
 - The saved-page-data limit counts request bodies and XHR response bodies as well as fetch response bodies
 - The saved-files badge says the private-details filter was applied when the file was saved, and that hiding does not cover the video
@@ -47,6 +49,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- With hiding on, keys typed inside shadow DOM and custom elements are stored as `*`, and `contenteditable` notes no longer keep the typed text
+- Screenshots cover fields on the captured image. The page itself is not blurred, so recording no longer flickers
+- The report again includes the page address, title, and browser details
+- Restarting QuietReplay no longer claims that a size cap trimmed the start of the session
+- Two tabs recording at once keep both recovery note copies
 - With hiding on, recovery copies no longer keep raw tokens in IndexedDB body keys
 - Console lines keep Basic and Bearer credentials fully covered
 - The popup again warns that the network list and Copy as curl can include secrets when hiding is off, and shows every save notice

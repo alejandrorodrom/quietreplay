@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "properties": {
+    "forceHiding": {
+      "title": "Force hiding of passwords and private details",
+      "type": "boolean"
+    },
+    "disableVideo": {
+      "title": "Disable tab video recording",
+      "type": "boolean"
+    },
+    "disableNetworkBodies": {
+      "title": "Do not save request or response bodies",
+      "type": "boolean"
+    },
+    "disableRecoveryCopy": {
+      "title": "Do not keep a recovery copy in the browser",
+      "type": "boolean"
+    },
+    "downloadSubfolder": {
+      "title": "Folder name inside Downloads",
+      "type": "string"
+    },
+    "retentionHours": {
+      "title": "Hours to keep recovery copies and the last ZIP",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 168
+    },
+    "requireReviewBeforeShare": {
+      "title": "Require a review screen before sharing a recording",
+      "type": "boolean"
+    }
+  }
+}

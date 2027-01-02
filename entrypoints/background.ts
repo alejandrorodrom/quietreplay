@@ -4,14 +4,14 @@
  */
 
 import { base64ToBlob } from '../lib/binary';
+import { blurShotDataUrl } from '../lib/blur-shot';
 import { CircularBuffer } from '../lib/buffer';
 import {
-  durableNotes,
   mergeCheckpointEvents,
   notesForTab,
   restoreBufferFromCheckpoint,
-  type NotesBackup,
 } from '../lib/checkpoint-notes';
+import { nowMs } from '../lib/clock';
 import { EventGate } from '../lib/event-gate';
 import {
   forgetNetworkBody,
@@ -25,8 +25,10 @@ import {
   markDeniedOrigin,
   markCheckpointTail,
   markInterrupted,
+  markUnrecordedFrame,
   markVideoLost,
   newCoverageDraft,
+  normalizeCoverageDraft,
   serializeCoverage,
   type CapKind,
   type CoverageDraft,
@@ -39,20 +41,33 @@ import {
 } from '../lib/filename';
 import { deleteLastExport, saveLastExport } from '../lib/last-export';
 import {
+  deleteNotesRow,
+  notesForMirror,
+  persistNotesRow,
+  readAllNotesRows,
+} from '../lib/notes-mirror';
+import {
   redactCapturedEvent,
   redactSessionForStore,
 } from '../lib/redact-checkpoint';
-import { ensureSettings, saveSettings } from '../lib/settings';
+import {
+  ensureSettings,
+  retentionMs,
+  saveSettings,
+  type LoadedSettings,
+} from '../lib/settings';
 import { resolveIncludeVideo, saveNotices } from '../lib/save-options';
 import {
   deleteExpiredSessions,
   deleteSession,
   loadAllSessions,
   saveSession,
+  SESSION_TTL_MS,
   sessionExpired,
   type PersistedSession,
 } from '../lib/session-store';
-import type { Settings, TabStatus } from '../lib/types';
+import type { SensitiveRect } from '../lib/sensitive-rects';
+import type { TabStatus } from '../lib/types';
 import { buildZipBlob } from '../lib/zip';
 
 type TabState = CaptureRecordState & {
@@ -63,8 +78,10 @@ type TabState = CaptureRecordState & {
   coverage: CoverageDraft;
   capNotice: CapKind | null;
   handshakeNonce: string;
+  channelId: string;
   stopReason: StopReason;
   checkpointIssue: 'quota' | 'write' | null;
+  notesIssue: boolean;
 };
 
 type PersistedArm = {
@@ -74,10 +91,11 @@ type PersistedArm = {
   coverage?: CoverageDraft;
   capNotice?: CapKind | null;
   handshakeNonce?: string;
+  channelId?: string;
+  status?: TabStatus;
 };
 
 const ARMED_KEY = 'quietreplay.armed';
-const NOTES_KEY = 'quietreplay.notes';
 const NOTICE_KEY = 'quietreplay.lastSaveNotice';
 const LAST_SAVE_KEY = 'quietreplay.lastSave';
 const VIDEO_KEY = 'quietreplay.video';
@@ -89,7 +107,7 @@ const eventGate = new EventGate<{
 }>();
 let restoreReady: Promise<void> = Promise.resolve();
 const tabs = new Map<number, TabState>();
-let settingsCache: Settings | null = null;
+let settingsCache: LoadedSettings | null = null;
 const reinjecting = new Set<number>();
 /** Whether offscreen MediaRecorder is currently capturing the tab. */
 let videoActive = false;
@@ -109,55 +127,56 @@ type LastSave = {
   notices: string[];
 };
 
-const BLUR_STYLE_ID = 'quietreplay-blur-style';
-
 function randomToken(): string {
   const a = new Uint8Array(16);
   crypto.getRandomValues(a);
   return [...a].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function getSettings(): Promise<Settings> {
+async function getSettings(): Promise<LoadedSettings> {
   if (!settingsCache) settingsCache = await ensureSettings();
   return settingsCache;
 }
 
+function recoveryDisabled(settings: LoadedSettings): boolean {
+  return settings.managed.disableRecoveryCopy === true;
+}
+
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes['quietreplay.settings']) {
-    settingsCache = changes['quietreplay.settings'].newValue as Settings;
+    settingsCache = null;
   }
+  if (area === 'managed') settingsCache = null;
 });
-
-async function readNotesBackup(): Promise<Record<string, NotesBackup>> {
-  const data = await chrome.storage.session.get(NOTES_KEY);
-  return (data[NOTES_KEY] ?? {}) as Record<string, NotesBackup>;
-}
 
 async function persistNotes(tabId: number) {
   const st = tabs.get(tabId);
   if (!st || st.status === 'idle') return;
   const settings = await getSettings();
+  if (recoveryDisabled(settings)) return;
   if (tabs.get(tabId) !== st) return;
-  const payload = await readNotesBackup();
-  payload[String(tabId)] = {
-    token: st.token,
-    savedAt: Date.now(),
-    events: durableNotes(st.buffer.snapshot()).map((event) =>
-      redactCapturedEvent(event, settings),
-    ),
-  };
   try {
-    await chrome.storage.session.set({ [NOTES_KEY]: payload });
+    await persistNotesRow(tabId, {
+      token: st.token,
+      savedAt: nowMs(),
+      events: notesForMirror(st.buffer.snapshot()).map((event) =>
+        redactCapturedEvent(event, settings),
+      ),
+    });
+    st.notesIssue = false;
   } catch {
-    /* session quota: IndexedDB checkpoint still runs */
+    st.notesIssue = true;
+    st.checkpointIssue = st.checkpointIssue ?? 'write';
+    void setBadge(tabId, st.status);
   }
 }
 
 async function deleteNotes(tabId: number) {
-  const payload = await readNotesBackup();
-  if (!(String(tabId) in payload)) return;
-  delete payload[String(tabId)];
-  await chrome.storage.session.set({ [NOTES_KEY]: payload });
+  try {
+    await deleteNotesRow(tabId);
+  } catch {
+    /* tab cleanup continues */
+  }
 }
 
 async function persistArmed() {
@@ -171,6 +190,8 @@ async function persistArmed() {
       coverage: st.coverage,
       capNotice: st.capNotice,
       handshakeNonce: st.handshakeNonce,
+      channelId: st.channelId,
+      status: st.status,
     };
   }
   await chrome.storage.session.set({ [ARMED_KEY]: payload });
@@ -207,6 +228,7 @@ async function persistSession(tabId: number) {
   const st = tabs.get(tabId);
   if (!st || st.status === 'idle') return;
   const settings = await getSettings();
+  if (recoveryDisabled(settings)) return;
   if (tabs.get(tabId) !== st) return;
   const session = redactSessionForStore(
     {
@@ -217,12 +239,12 @@ async function persistSession(tabId: number) {
       coverage: st.coverage,
       capNotice: st.capNotice,
       lastCaptureAt: st.lastCaptureAt,
-      events: st.buffer.snapshot(),
+      events: st.buffer.snapshot().filter((event) => event.kind !== 'screenshot'),
       bodies: [...st.networkBodies.entries()],
       networkBodyChars: st.networkBodyChars,
       interrupted: st.coverage.interrupted,
       videoWanted: videoTabId === tabId,
-      savedAt: Date.now(),
+      savedAt: nowMs(),
       handshakeNonce: st.handshakeNonce,
     },
     settings,
@@ -300,7 +322,7 @@ async function exportCheckpoint(
   if (stored.videoWanted) markVideoLost(stored.coverage);
   markCheckpointTail(stored.coverage);
   const coverage = serializeCoverage(stored.coverage, {
-    stoppedAt: Date.now(),
+    stoppedAt: nowMs(),
     stopReason,
     videoIncluded: false,
     hidingEnabled: settings.obfuscationEnabled,
@@ -346,6 +368,8 @@ async function exportCheckpoint(
         videoIncluded: false,
         videoWasRecording: stored.videoWanted,
         hasHar: events.some((e) => e.kind === 'network'),
+        captureBodies: settings.captureBodies,
+        recovered: true,
       }),
     });
     return typeof downloadId === 'number';
@@ -356,7 +380,11 @@ async function exportCheckpoint(
 }
 
 async function restoreArmed() {
-  await deleteExpiredSessions();
+  const bootSettings = await getSettings();
+  await deleteExpiredSessions(
+    nowMs(),
+    retentionMs(bootSettings.managed, SESSION_TTL_MS),
+  );
   const data = await chrome.storage.session.get([ARMED_KEY, VIDEO_KEY]);
   const payload = (data[ARMED_KEY] ?? {}) as Record<string, PersistedArm>;
   const videoMeta = data[VIDEO_KEY] as
@@ -381,7 +409,10 @@ async function restoreArmed() {
 
   const storedSessions = await loadAllSessions();
   const byTab = new Map(storedSessions.map((row) => [row.tabId, row]));
-  const notesBackup = await readNotesBackup();
+  const notesBackup = await readAllNotesRows([
+    ...Object.keys(payload).map(Number),
+    ...storedSessions.map((row) => row.tabId),
+  ]);
 
   // Browser restart clears chrome.storage.session. Leftover IndexedDB rows
   // must not reattach to a reused tabId.
@@ -463,11 +494,15 @@ async function restoreArmed() {
       }
       continue;
     }
-    const coverage =
-      stored?.coverage ?? meta?.coverage ?? newCoverageDraft(Date.now(), true);
+    const coverage = normalizeCoverageDraft(
+      stored?.coverage ?? meta?.coverage ?? newCoverageDraft(nowMs(), true),
+    );
+    if (coverage.truncated && !coverage.dropped && coverage.lostTailMs) {
+      coverage.truncated = false;
+    }
     if (!coverage.interruptedAt) coverage.interruptedAt = null;
     markInterrupted(coverage);
-    markBridgeDetached(coverage, Date.now());
+    markBridgeDetached(coverage, nowMs());
     const token = stored?.token ?? meta?.token ?? randomToken();
     const mergedEvents = mergeCheckpointEvents(
       stored?.events ?? [],
@@ -478,6 +513,9 @@ async function restoreArmed() {
       if (!coverage.dropped) coverage.dropped = 'start';
     } else {
       markCheckpointTail(coverage);
+    }
+    if (meta?.status === 'saving') {
+      markInterrupted(coverage);
     }
     if ((stored?.videoWanted || videoMeta?.videoTabId === tabId) && videoTabId !== tabId) {
       markVideoLost(coverage);
@@ -496,8 +534,10 @@ async function restoreArmed() {
       capNotice: stored?.capNotice ?? meta?.capNotice ?? null,
       handshakeNonce:
         stored?.handshakeNonce ?? meta?.handshakeNonce ?? randomToken(),
+      channelId: meta?.channelId ?? randomToken().slice(0, 16),
       stopReason: 'user',
       checkpointIssue: null,
+      notesIssue: false,
     });
     reapplyBadge(tabId);
     const restored = tabs.get(tabId)!;
@@ -552,60 +592,51 @@ function reapplyBadge(tabId: number) {
   setTimeout(apply, 200);
 }
 
-async function injectBlur(tabId: number, settings: Settings) {
-  if (!settings.obfuscationEnabled) return;
-  const extra = settings.customBlurSelectors.join(',');
-  const selectors = [
-    'input',
-    'textarea',
-    '[contenteditable]',
-    '[type=password]',
-    '[data-private]',
-    extra,
-  ]
-    .filter(Boolean)
-    .join(',');
-  await chrome.scripting.executeScript({
-    target: { tabId },
-    func: (sel, id) => {
-      let style = document.getElementById(id) as HTMLStyleElement | null;
-      if (!style) {
-        style = document.createElement('style');
-        style.id = id;
-        document.documentElement.appendChild(style);
-      }
-      style.textContent = `${sel}{filter:blur(8px)!important}`;
-    },
-    args: [selectors, BLUR_STYLE_ID],
-  });
-}
-
-async function removeBlur(tabId: number) {
+async function collectShotRects(
+  tabId: number,
+  extra: string[],
+): Promise<{ rects: SensitiveRect[]; cssWidth: number; cssHeight: number }> {
   try {
-    await chrome.scripting.executeScript({
-      target: { tabId },
-      func: (id) => {
-        document.getElementById(id)?.remove();
+    const frames = await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      world: 'ISOLATED',
+      func: (selectors: string[]) => {
+        const collect = (
+          window as unknown as {
+            __quietreplay_collect_rects?: (extra?: string[]) => SensitiveRect[];
+          }
+        ).__quietreplay_collect_rects;
+        const rects =
+          typeof collect === 'function' ? collect(selectors) : [];
+        const isTop = window === window.top;
+        return {
+          // Same-origin frames are walked from the top document so rects stay in
+          // tab CSS pixels. Child-frame rects are local and must not be flattened.
+          rects: isTop ? rects : [],
+          cssWidth: isTop ? window.innerWidth : 0,
+          cssHeight: isTop ? window.innerHeight : 0,
+          isTop,
+        };
       },
-      args: [BLUR_STYLE_ID],
+      args: [extra],
     });
+    const top = frames.find((row) => row.result?.isTop)?.result ?? frames[0]?.result;
+    return {
+      rects: top?.rects ?? [],
+      cssWidth: top?.cssWidth ?? 0,
+      cssHeight: top?.cssHeight ?? 0,
+    };
   } catch {
-    /* tab may be gone */
+    return { rects: [], cssWidth: 0, cssHeight: 0 };
   }
 }
 
 async function captureShot(tabId: number, st: TabState) {
-  const now = Date.now();
+  const now = nowMs();
   if (now - st.lastCaptureAt < 2000) return;
   st.lastCaptureAt = now;
   const settings = await getSettings();
   try {
-    await injectBlur(tabId, settings);
-    if (settings.obfuscationEnabled) {
-      await new Promise((r) => setTimeout(r, 50));
-    }
-    // Chrome can only capture the focused tab in a window. Bind windowId to
-    // the armed tab's window (best effort); keep that tab visible while recording.
     let windowId: number | undefined;
     try {
       const tab = await chrome.tabs.get(tabId);
@@ -614,11 +645,26 @@ async function captureShot(tabId: number, st: TabState) {
       windowId = undefined;
     }
     const shotOpts = { format: 'jpeg' as const, quality: 80 };
-    const dataUrl =
+    let dataUrl =
       typeof windowId === 'number'
         ? await chrome.tabs.captureVisibleTab(windowId, shotOpts)
         : await chrome.tabs.captureVisibleTab(shotOpts);
-    await removeBlur(tabId);
+    if (settings.obfuscationEnabled) {
+      const collected = await collectShotRects(
+        tabId,
+        settings.customBlurSelectors,
+      );
+      try {
+        dataUrl = await blurShotDataUrl(
+          dataUrl,
+          collected.rects,
+          collected.cssWidth,
+          collected.cssHeight,
+        );
+      } catch {
+        /* keep the plain shot rather than drop it */
+      }
+    }
     const outcome = st.buffer.push({
       kind: 'screenshot',
       t: now,
@@ -635,11 +681,7 @@ async function captureShot(tabId: number, st: TabState) {
     }
     schedulePersist(tabId);
   } catch {
-    try {
-      await removeBlur(tabId);
-    } catch {
-      /* ignore */
-    }
+    /* capture can fail if the tab is not visible */
   }
 }
 
@@ -665,15 +707,48 @@ async function requestTabOrigin(
   }
 }
 
+async function noteUnrecordedFrames(tabId: number, st: TabState) {
+  try {
+    const listed = await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      world: 'ISOLATED',
+      func: () => {
+        const blocked: string[] = [];
+        for (const frame of Array.from(document.querySelectorAll('iframe'))) {
+          try {
+            if (frame.contentDocument) continue;
+          } catch {
+            /* cross-origin without access */
+          }
+          try {
+            blocked.push(new URL(frame.src, location.href).origin);
+          } catch {
+            if (frame.src) blocked.push(frame.src);
+          }
+        }
+        return blocked;
+      },
+    });
+    for (const row of listed) {
+      for (const origin of row.result ?? []) {
+        markUnrecordedFrame(st.coverage, origin);
+      }
+    }
+  } catch {
+    /* listing frames is best effort */
+  }
+}
+
 async function injectCapture(tabId: number, st: TabState): Promise<boolean> {
   if (reinjecting.has(tabId)) return false;
   reinjecting.add(tabId);
   try {
     const settings = await getSettings();
+    const frames = { tabId, allFrames: true } as const;
     await chrome.scripting.executeScript({
-      target: { tabId },
+      target: frames,
       world: 'ISOLATED',
-      func: (token, tabIdArg, captureBodies, handshakeNonce) => {
+      func: (token, tabIdArg, captureBodies, handshakeNonce, channelId) => {
         (
           window as unknown as { __quietreplay_bridge_cfg: unknown }
         ).__quietreplay_bridge_cfg = {
@@ -681,25 +756,42 @@ async function injectCapture(tabId: number, st: TabState): Promise<boolean> {
           tabId: tabIdArg,
           captureBodies,
           handshakeNonce,
+          channelId,
         };
         (
           window as unknown as { __quietreplay_bridge?: boolean }
         ).__quietreplay_bridge = false;
       },
-      args: [st.token, tabId, settings.captureBodies, st.handshakeNonce],
+      args: [
+        st.token,
+        tabId,
+        settings.captureBodies,
+        st.handshakeNonce,
+        st.channelId,
+      ],
     });
     await chrome.scripting.executeScript({
-      target: { tabId },
+      target: frames,
       world: 'MAIN',
       files: ['recorder-main.js'],
     });
+    // Isolated listener must be installed before MAIN emits env.
     await chrome.scripting.executeScript({
-      target: { tabId },
+      target: frames,
+      world: 'ISOLATED',
+      files: ['bridge.js'],
+    });
+    await chrome.scripting.executeScript({
+      target: frames,
       world: 'MAIN',
-      func: (handshakeKey: string, captureBodies: boolean) => {
+      func: (handshakeKey: string, captureBodies: boolean, channelId: string) => {
         const boot = (
           window as unknown as {
-            __quietreplay_boot?: (key: string, bodies: boolean) => void;
+            __quietreplay_boot?: (
+              key: string,
+              bodies: boolean,
+              channel?: string,
+            ) => void;
           }
         ).__quietreplay_boot;
         try {
@@ -708,23 +800,19 @@ async function injectCapture(tabId: number, st: TabState): Promise<boolean> {
         } catch {
           /* ignore */
         }
-        if (typeof boot === 'function') boot(handshakeKey, captureBodies);
+        if (typeof boot === 'function') boot(handshakeKey, captureBodies, channelId);
       },
-      args: [st.handshakeNonce, settings.captureBodies],
+      args: [st.handshakeNonce, settings.captureBodies, st.channelId],
     });
-    await chrome.scripting.executeScript({
-      target: { tabId },
-      world: 'ISOLATED',
-      files: ['bridge.js'],
-    });
-    markBridgeAttached(st.coverage, Date.now());
+    markBridgeAttached(st.coverage, nowMs());
     st.coverage.captureBodies = settings.captureBodies;
+    await noteUnrecordedFrames(tabId, st);
     void persistArmed();
     schedulePersist(tabId);
     return true;
   } catch {
     /* navigation race / no permission */
-    markBridgeDetached(st.coverage, Date.now());
+    markBridgeDetached(st.coverage, nowMs());
     return false;
   } finally {
     reinjecting.delete(tabId);
@@ -739,10 +827,11 @@ async function armTab(tabId: number) {
   if (!settings.privacyChoiceMade) return;
   const token = randomToken();
   const handshakeNonce = randomToken();
+  const channelId = randomToken().slice(0, 16);
   const eventName = `qr-${token.slice(0, 12)}`;
   const origin = await requestTabOrigin(tabId);
   const originPattern = origin.granted ? origin.originPattern : undefined;
-  const coverage = newCoverageDraft(Date.now(), settings.captureBodies);
+  const coverage = newCoverageDraft(nowMs(), settings.captureBodies);
   if (origin.originPattern && !origin.granted) {
     markDeniedOrigin(coverage, origin.originPattern);
   }
@@ -758,8 +847,10 @@ async function armTab(tabId: number) {
     coverage,
     capNotice: null,
     handshakeNonce,
+    channelId,
     stopReason: 'user',
     checkpointIssue: null,
+    notesIssue: false,
   };
   tabs.set(tabId, st);
   await persistArmed();
@@ -784,7 +875,7 @@ async function armTab(tabId: number) {
 async function stopPageHooks(tabId: number) {
   const call = (world: 'ISOLATED' | 'MAIN', name: string) =>
     chrome.scripting.executeScript({
-      target: { tabId },
+      target: { tabId, allFrames: true },
       world,
       func: (fnName: string) => {
         const stop = (window as unknown as Record<string, unknown>)[fnName];
@@ -803,11 +894,6 @@ async function stopPageHooks(tabId: number) {
 async function clearTabCapture(tabId: number) {
   await stopPageHooks(tabId);
   if (videoTabId === tabId) await stopVideo();
-  try {
-    await removeBlur(tabId);
-  } catch {
-    /* ignore */
-  }
   tabs.delete(tabId);
   await deleteSession(tabId);
   await deleteNotes(tabId);
@@ -884,7 +970,7 @@ async function waitOffscreenReady() {
   throw new Error('offscreen-not-ready');
 }
 
-async function startVideo(tabId: number, _settings: Settings) {
+async function startVideo(tabId: number, _settings: LoadedSettings) {
   lastVideoError = null;
   try {
     await ensureOffscreen();
@@ -998,6 +1084,7 @@ async function saveAndStopTab(
   if (!st || st.status === 'saving') return;
   st.status = 'saving';
   st.stopReason = stopReason;
+  await persistArmed();
   await setBadge(tabId, 'saving');
   await flushPersist(tabId);
   const settings = await getSettings();
@@ -1028,14 +1115,8 @@ async function saveAndStopTab(
     if (videoWasRecording && wantVideo && !(videoBlob && videoBlob.size > 0)) {
       markVideoLost(st.coverage);
     }
-    try {
-      await removeBlur(tabId);
-    } catch {
-      /* ignore */
-    }
-
     const coverage = serializeCoverage(st.coverage, {
-      stoppedAt: Date.now(),
+      stoppedAt: nowMs(),
       stopReason,
       videoIncluded: Boolean(videoBlob && videoBlob.size > 0),
       hidingEnabled: settings.obfuscationEnabled,
@@ -1084,17 +1165,13 @@ async function saveAndStopTab(
         videoIncluded: Boolean(videoBlob && videoBlob.size > 0),
         videoWasRecording,
         hasHar: events.some((e) => e.kind === 'network'),
+        captureBodies: settings.captureBodies,
       }),
     });
   } finally {
     await videoPromise;
     await stopPageHooks(tabId);
     if (videoTabId === tabId) await stopVideo();
-    try {
-      await removeBlur(tabId);
-    } catch {
-      /* tab may be gone */
-    }
     tabs.delete(tabId);
     await deleteSession(tabId);
     await deleteNotes(tabId);
@@ -1120,7 +1197,12 @@ function recordPageEvent(
   if (tabId == null) return;
   const st = tabs.get(tabId);
   if (!st || st.status !== 'armed' || !msg.event) return;
-  const outcome = recordCapturedEvent(st, msg.event, chrome.runtime.id);
+  const frameId = sender.frameId;
+  const outcome = recordCapturedEvent(
+    st,
+    { ...msg.event, frameId },
+    chrome.runtime.id,
+  );
   if (!outcome.accepted) return;
   if (outcome.cap) void setBadge(tabId, st.status);
   schedulePersist(tabId);
@@ -1195,7 +1277,7 @@ export default defineBackground(() => {
       if (st?.status === 'armed') {
         void (async () => {
           if (info.status === 'loading') {
-            markBridgeDetached(st.coverage, Date.now());
+            markBridgeDetached(st.coverage, nowMs());
           }
           const ok = await tabStillMatchesArm(tabId, st.originPattern);
           if (!ok) {
@@ -1241,12 +1323,32 @@ export default defineBackground(() => {
     }
     void (async () => {
       await restoreReady;
+      if (msg?.type === 'qr:focus-tab') {
+        const focusId = Number(msg.tabId);
+        if (Number.isFinite(focusId)) {
+          try {
+            const tab = await chrome.tabs.get(focusId);
+            if (tab.windowId != null) {
+              await chrome.windows.update(tab.windowId, { focused: true });
+            }
+            await chrome.tabs.update(focusId, { active: true });
+          } catch {
+            /* tab may be gone */
+          }
+        }
+        sendResponse({ ok: true });
+        return;
+      }
       if (msg?.type === 'qr:get-status') {
         const tabId = (msg.tabId as number) || (await activeTabId());
         const st = tabId ? tabs.get(tabId) : undefined;
         const settings = await getSettings();
         const saved = await readLastSave();
         const lastSave = saved.lastSave;
+        const otherRecording = [...tabs.entries()].find(
+          ([id, row]) =>
+            id !== tabId && (row.status === 'armed' || row.status === 'saving'),
+        );
         sendResponse({
           status: st?.status ?? 'idle',
           settings,
@@ -1259,8 +1361,11 @@ export default defineBackground(() => {
           lastSaveNotice: lastSave?.notices ?? saved.notices,
           lastSave,
           interrupted: Boolean(st?.coverage.interrupted),
-          checkpointIssue: st?.checkpointIssue ?? null,
+          checkpointIssue: st?.checkpointIssue ?? (st?.notesIssue ? 'write' : null),
           captureBodies: settings.captureBodies,
+          locked: settings.locked,
+          managed: settings.managed,
+          recordingTabId: otherRecording?.[0] ?? null,
           suggestedFilename: tabId
             ? await suggestedFilenameForTab(tabId)
             : defaultZipFilename('page'),

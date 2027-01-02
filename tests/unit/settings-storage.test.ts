@@ -4,6 +4,11 @@ const store = new Map<string, unknown>();
 
 vi.stubGlobal('chrome', {
   storage: {
+    managed: {
+      async get() {
+        return {};
+      },
+    },
     local: {
       async get(key: string) {
         if (!store.has(key)) return {};

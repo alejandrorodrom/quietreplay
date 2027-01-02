@@ -259,6 +259,52 @@ export const en = {
   viewerCopyCurl: 'Copy as curl',
   viewerCopied: 'Copied',
   viewerCopyFailed: 'Copy failed',
+  statusOtherTab: 'Recording on another tab.',
+  introOtherTab:
+    'This tab is not recording. Switch to the tab that is recording, or stop that recording first.',
+  switchToRecording: 'Switch to that tab',
+  managedByOrg: 'Managed by your organization',
+  saveNoticeVideoLost: 'The video could not be recovered.',
+  reportCoverageFrames:
+    'QuietReplay could not record inside these frames: {origins}.',
+  reportCoverageBodiesTruncated:
+    'A request or response body was longer than 2 MiB and was clipped.',
+  reportNotHiddenTitle: 'What was not hidden',
+  reportNotHiddenScreenshots:
+    'Screenshots show the page. When hiding is on, fields are covered on the picture; other visible text can still be read.',
+  reportNotHiddenVisibleText:
+    'Visible text on the page, including labels and headings, can appear in screenshots.',
+  reportNotHiddenVideo: 'The video is the screen as it was seen. Hiding does not cover it.',
+  reportNotHiddenIframes:
+    'Iframes the extension cannot enter still appear in screenshots and video.',
+  reportNotHiddenShadow:
+    'Clicks inside a closed shadow root are attributed to the host element.',
+  viewerCoverageLostTail:
+    'Up to 1.5 seconds of notes after the last recovery copy may be missing.',
+  viewerCoverageFrame:
+    'QuietReplay could not record inside {origin}',
+  viewerReviewTitle: 'Review before sharing',
+  viewerReviewClicks: 'Clicks and keys',
+  viewerReviewConsole: 'Page messages',
+  viewerReviewNetwork: 'Network list',
+  viewerReviewScreenshots: 'Screenshots',
+  viewerReviewVideo: 'Video',
+  viewerReviewVideoPlain: 'Not hidden',
+  viewerReviewFilename: 'File name',
+  viewerReviewHidden: 'Hidden',
+  viewerReviewVisible: 'Not hidden',
+  viewerReviewViewNetwork: 'View network list',
+  viewerReviewViewShots: 'View screenshots',
+  viewerReviewRemoveVideo: 'Remove video',
+  viewerReviewConfirm: 'I reviewed the contents',
+  viewerReviewSaveCopy: 'Save a copy to share',
+  viewerReviewPassphrase: 'Optional passphrase',
+  viewerReviewPassphraseHint:
+    'If you type a passphrase, the copy is encrypted. The recipient needs the same passphrase to open it.',
+  viewerReviewNeedConfirm: 'Confirm that you reviewed the contents before saving a copy.',
+  viewerReviewSaved: 'Copy saved to Downloads.',
+  viewerReviewFailed: 'Could not save the copy.',
+  viewerReviewNoVideo: 'This recording has no video.',
 } as const;
 
 export type MessageKey = keyof typeof en;

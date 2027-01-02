@@ -261,4 +261,52 @@ export const es: Record<MessageKey, string> = {
   viewerCopyCurl: 'Copiar como curl',
   viewerCopied: 'Copiado',
   viewerCopyFailed: 'No se pudo copiar',
+  statusOtherTab: 'Grabando en otra pestaña.',
+  introOtherTab:
+    'Esta pestaña no se está grabando. Cambia a la pestaña que sí graba, o detén esa grabación primero.',
+  switchToRecording: 'Ir a esa pestaña',
+  managedByOrg: 'Administrado por tu organización',
+  saveNoticeVideoLost: 'No se pudo recuperar el video.',
+  reportCoverageFrames:
+    'QuietReplay no pudo grabar dentro de estos marcos: {origins}.',
+  reportCoverageBodiesTruncated:
+    'Un cuerpo de petición o respuesta superaba 2 MiB y se recortó.',
+  reportNotHiddenTitle: 'Lo que no se ocultó',
+  reportNotHiddenScreenshots:
+    'Las capturas muestran la página. Con ocultar activado, los campos se tapan en la foto; otro texto visible puede seguir leyéndose.',
+  reportNotHiddenVisibleText:
+    'El texto visible de la página, incluidas etiquetas y títulos, puede aparecer en las capturas.',
+  reportNotHiddenVideo:
+    'El video es la pantalla tal como se vio. Ocultar no lo tapa.',
+  reportNotHiddenIframes:
+    'Los marcos a los que la extensión no puede entrar siguen apareciendo en capturas y video.',
+  reportNotHiddenShadow:
+    'Los clics dentro de un shadow DOM cerrado se atribuyen al elemento anfitrión.',
+  viewerCoverageLostTail:
+    'Pueden faltar hasta 1,5 segundos de notas posteriores a la última copia de recuperación.',
+  viewerCoverageFrame:
+    'QuietReplay no pudo grabar dentro de {origin}',
+  viewerReviewTitle: 'Revisar antes de compartir',
+  viewerReviewClicks: 'Clics y teclas',
+  viewerReviewConsole: 'Mensajes de la página',
+  viewerReviewNetwork: 'Lista de red',
+  viewerReviewScreenshots: 'Capturas',
+  viewerReviewVideo: 'Video',
+  viewerReviewVideoPlain: 'No oculto',
+  viewerReviewFilename: 'Nombre del archivo',
+  viewerReviewHidden: 'Oculto',
+  viewerReviewVisible: 'No oculto',
+  viewerReviewViewNetwork: 'Ver lista de red',
+  viewerReviewViewShots: 'Ver capturas',
+  viewerReviewRemoveVideo: 'Quitar el video',
+  viewerReviewConfirm: 'He revisado el contenido',
+  viewerReviewSaveCopy: 'Guardar una copia para compartir',
+  viewerReviewPassphrase: 'Frase secreta opcional',
+  viewerReviewPassphraseHint:
+    'Si escribes una frase, la copia se cifra. Quien la reciba necesita la misma frase para abrirla.',
+  viewerReviewNeedConfirm:
+    'Confirma que revisaste el contenido antes de guardar una copia.',
+  viewerReviewSaved: 'Copia guardada en Descargas.',
+  viewerReviewFailed: 'No se pudo guardar la copia.',
+  viewerReviewNoVideo: 'Esta grabación no tiene video.',
 };

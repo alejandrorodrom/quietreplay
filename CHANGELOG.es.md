@@ -7,8 +7,6 @@ y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 [English](./CHANGELOG.md)
 
-## [Sin publicar]
-
 ## [2.1.2] - 2027-01-01
 
 ### Añadido
@@ -28,9 +26,13 @@ y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ### Cambiado
 
+- Las notas de la página siguen usando un saludo, un contador por mensaje y un nombre de canal que no incluye la clave. Una página hostil aún puede falsificar o tirar esas notas
+- Los ajustes se pueden bloquear con una política de la organización (`storage.managed`)
+- La grabación y el tapado de capturas también corren en los marcos a los que la extensión puede entrar. Los marcos sin acceso se nombran en el informe
+- El visor tiene una pantalla **Revisar antes de compartir**. El informe lista **Lo que no se ocultó**
 - Al llegar a 8.000 notas se conservan las más recientes. Al llegar al límite de datos de la página se quitan cuerpos antiguos de petición y respuesta y se conservan las notas. La ventana dice qué límite se alcanzó
 - Las copias de recuperación emparejan cuerpos de respuesta tardíos por id de petición, para que ocultar pueda tapar las claves guardadas
-- Las notas de la página viajan como eventos firmados. La página sigue sin ser de confianza para red, consola o errores
+- Las notas de la página viajan con un saludo. La página sigue sin ser de confianza para red, consola o errores
 - Navegar a otro sitio queda como un motivo de parada propio
 - El límite de datos de la página cuenta los cuerpos de petición y las respuestas XHR, además de las respuestas fetch
 - El aviso de la página de archivos dice que el filtro de datos privados se aplicó al guardar, y que ocultar no tapa el video
@@ -47,6 +49,11 @@ y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ### Corregido
 
+- Con ocultar activado, las teclas dentro de shadow DOM y de elementos personalizados se guardan como `*`, y las notas de `contenteditable` ya no conservan el texto escrito
+- Las capturas tapan los campos en la imagen. La página no se pone borrosa, así que la grabación ya no parpadea
+- El informe vuelve a incluir la dirección, el título y los datos del navegador
+- Reiniciar QuietReplay ya no dice que un límite de tamaño recortó el inicio de la sesión
+- Dos pestañas grabando a la vez conservan las dos copias de notas de recuperación
 - Con ocultar activado, las copias de recuperación ya no guardan tokens en claro en las claves de IndexedDB
 - Las líneas de consola cubren por completo las credenciales Basic y Bearer
 - La ventana vuelve a avisar de que la lista de red y Copiar como curl pueden incluir secretos si ocultar está apagado, y muestra todos los avisos al guardar

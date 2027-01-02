@@ -21,8 +21,10 @@ async function hmacKey(secret: string): Promise<CryptoKey> {
   );
 }
 
-export function pageEventChannel(secret: string): string {
-  return `qr-page-${secret.slice(0, 16)}`;
+/** Channel id is independent of the HMAC secret so the event name leaks no key material. */
+export function pageEventChannel(channelId: string): string {
+  const cleaned = channelId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
+  return `qr-${cleaned || 'page'}`;
 }
 
 export async function signPagePayload(

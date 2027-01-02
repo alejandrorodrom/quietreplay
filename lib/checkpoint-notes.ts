@@ -4,13 +4,10 @@
  */
 
 import { CircularBuffer } from './buffer';
+import type { NotesBackup } from './notes-mirror';
 import type { CapturedEvent } from './types';
 
-export type NotesBackup = {
-  token: string;
-  events: CapturedEvent[];
-  savedAt: number;
-};
+export type { NotesBackup };
 
 /** Notes that must survive a service-worker restart even if IndexedDB is late. */
 export function durableNotes(events: CapturedEvent[]): CapturedEvent[] {
