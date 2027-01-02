@@ -8,7 +8,8 @@ QuietReplay guarda datos solo en el equipo. No se envía nada a un servidor de Q
 |---------|-----|----------|
 | ZIP en Descargas | Informe, eventos, consola, HAR opcional, capturas, video opcional | Hasta que el usuario borre el archivo |
 | IndexedDB `quietreplay` / `sessions` | Punto de recuperación mientras una pestaña graba | Se borra al guardar, descartar o al caducar la retención (24 h por defecto) |
-| IndexedDB `quietreplay-export` / `last` | Último ZIP guardado para **Abrir en el visor** | 24 h por defecto, o `retentionHours` de la política de la organización |
+| IndexedDB `quietreplay-export` / `last` | Último ZIP guardado para **Abrir en el visor** | 24 h por defecto, o `retentionHours` de la política de la organización. Una fila sin `savedAt` se trata como caducada. Este plazo no borra un ZIP que ya está en Descargas |
+| IndexedDB `quietreplay-shots` / `shots` | Capturas tomadas mientras una pestaña graba | Se borran al guardar, descartar o cuando caduca la copia de recuperación |
 | `chrome.storage.local` `quietreplay.settings` | Ajustes del usuario | Hasta que el usuario los cambie o desinstale |
 | `chrome.storage.managed` | Política de la organización | La controla el administrador |
 | `chrome.storage.session` armado + notas por pestaña | Recuperación en sesión si se reinicia el service worker | Se borra al terminar la sesión del navegador |

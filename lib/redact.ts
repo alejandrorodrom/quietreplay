@@ -15,9 +15,12 @@ import {
   isSensitiveKey,
   JWT_RE,
   luhnValid,
+  BR_CPF_LABELED_RE,
   BR_CPF_RE,
   GRAPHQL_SENSITIVE_ARG_RE,
   IBAN_RE,
+  ibanValid,
+  INTL_PHONE_RE,
   PE_DNI_BARE_RE,
   PE_DNI_RE,
   PE_PHONE_RE,
@@ -57,12 +60,25 @@ function redactCards(text: string): string {
   });
 }
 
+function looksLikeHashToken(token: string): boolean {
+  if (/^[A-Fa-f0-9]{40,64}$/.test(token)) return true;
+  if (/^[A-Za-z0-9+/]{43}=$/.test(token) || /^[A-Za-z0-9+/]{44}$/.test(token)) {
+    return true;
+  }
+  return false;
+}
+
 function redactHighEntropyTokens(text: string): string {
   // Dots and slashes stay out of the token so a URL is not one secret.
   // 40+ skips request ids and UUIDs, which are not passwords.
-  return text.replace(/\b[A-Za-z0-9+_=]{40,}\b/g, (m) =>
-    highEntropy(m) ? REDACTED : m,
-  );
+  return text.replace(/\b[A-Za-z0-9+_=]{40,}\b/g, (m) => {
+    if (m.includes('REDACTED') || m.startsWith('[REDACTED]')) return m;
+    if (looksLikeHashToken(m)) return m;
+    if (/^[A-Za-z0-9]{8,20}$/.test(m) && /[A-Z]/.test(m) && /\d/.test(m)) {
+      return m;
+    }
+    return highEntropy(m) ? REDACTED : m;
+  });
 }
 
 function foldFullwidth(text: string): string {
@@ -71,11 +87,34 @@ function foldFullwidth(text: string): string {
   ).replace(/\u3000/g, ' ');
 }
 
+function maybeInflateSaml(decoded: string): string | null {
+  if (decoded.includes('<') || /SAML/i.test(decoded)) return decoded;
+  return null;
+}
+
+function looksBinaryText(text: string): boolean {
+  let bad = 0;
+  const n = Math.min(text.length, 64);
+  for (let i = 0; i < n; i++) {
+    const c = text.charCodeAt(i);
+    if (c < 9 || (c > 13 && c < 32)) bad++;
+  }
+  return n > 0 && bad > 2;
+}
+
 function redactBase64Payload(text: string, customRules: CustomRedactionRule[]): string {
-  return text.replace(/\b[A-Za-z0-9+/]{40,}={0,2}\b/g, (m) => {
+  return text.replace(/\b[A-Za-z0-9+/]{8,}={0,2}\b/g, (m) => {
+    if (m.length < 16 && !/[+/=]/.test(m)) return m;
     const decoded = decodeBase64Utf8(m);
-    if (decoded == null) return m;
-    const trimmed = decoded.trim();
+    if (decoded == null) {
+      if ((/SAML/i.test(text) && m.length >= 16) || m.length >= 64) {
+        return REDACTED;
+      }
+      return m;
+    }
+    if (m.length >= 64 && looksBinaryText(decoded)) return REDACTED;
+    const inflated = maybeInflateSaml(decoded) ?? decoded;
+    const trimmed = inflated.trim();
     if (
       !(
         trimmed.startsWith('{') ||
@@ -86,8 +125,17 @@ function redactBase64Payload(text: string, customRules: CustomRedactionRule[]): 
     ) {
       return m;
     }
-    const redacted = redactBody(decoded, trimmed.startsWith('<') ? 'application/xml' : undefined, customRules);
-    if (redacted === decoded) return m;
+    const redacted = redactBody(
+      inflated,
+      trimmed.startsWith('<') ? 'application/xml' : undefined,
+      customRules,
+    );
+    if (redacted === inflated) {
+      if (/SAML|password|token/i.test(trimmed) || trimmed.startsWith('{')) {
+        return REDACTED;
+      }
+      return m;
+    }
     return encodeBase64Utf8(redacted);
   });
 }
@@ -99,6 +147,11 @@ export function redactText(
 ): string {
   if (!input) return input;
   let t = foldFullwidth(input);
+  t = t.replace(
+    /(^|[^A-Za-z0-9_])([A-Za-z][A-Za-z0-9_.-]*)=([^\s&"'<>]+)/g,
+    (m, lead: string, key: string) =>
+      isSensitiveKey(key) ? `${lead}${key}=${REDACTED}` : m,
+  );
   t = t.replace(PEM_RE, REDACTED);
   t = t.replace(JWT_RE, REDACTED);
   t = t.replace(BEARER_RE, `Bearer ${REDACTED}`);
@@ -108,12 +161,14 @@ export function redactText(
   t = t.replace(EMAIL_RE, REDACTED);
   t = redactCards(t);
   t = t.replace(PHONE_RE, REDACTED);
+  t = t.replace(INTL_PHONE_RE, REDACTED);
   t = t.replace(PE_PHONE_RE, REDACTED);
   t = t.replace(PE_DNI_RE, REDACTED);
   t = t.replace(PE_DNI_BARE_RE, REDACTED);
   t = t.replace(PE_RUC_RE, REDACTED);
+  t = t.replace(BR_CPF_LABELED_RE, REDACTED);
   t = t.replace(BR_CPF_RE, REDACTED);
-  t = t.replace(IBAN_RE, REDACTED);
+  t = t.replace(IBAN_RE, (m) => (ibanValid(m) ? REDACTED : m));
   if (t.includes('(')) {
     t = t.replace(
       GRAPHQL_SENSITIVE_ARG_RE,
@@ -185,7 +240,7 @@ function namedFieldIsSensitive(obj: Record<string, unknown>): boolean {
 }
 
 function redactValue(key: string, value: unknown, custom: CustomRedactionRule[]): unknown {
-  if (isSensitiveKey(key)) {
+  if (isSensitiveKey(key) || isSensitiveKey(foldFullwidth(key))) {
     if (value && typeof value === 'object' && !Array.isArray(value)) {
       const nested = value as Record<string, unknown>;
       if ('value' in nested) {
@@ -318,7 +373,13 @@ function redactXml(raw: string, customRules: CustomRedactionRule[]): string {
   );
   out = redactSensitiveXmlBlocks(out);
   out = out.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_full, inner: string) => {
-    return `<![CDATA[${redactText(inner, customRules)}]]>`;
+    const trimmed = inner.trim();
+    const redacted =
+      (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+      (trimmed.startsWith('[') && trimmed.endsWith(']'))
+        ? redactJsonString(inner, customRules)
+        : redactText(inner, customRules);
+    return `<![CDATA[${redacted}]]>`;
   });
   let prev = '';
   while (prev !== out) {
@@ -334,10 +395,11 @@ function redactXml(raw: string, customRules: CustomRedactionRule[]): string {
 }
 
 function looksLikeForm(raw: string): boolean {
-  if (!raw || raw.includes('{') || /\s/.test(raw) || !raw.includes('=')) {
+  if (!raw || raw.includes('{') || !raw.includes('=')) {
     return false;
   }
-  return /^[^=&]+=[^&]*(?:&[^=&]+=[^&]*)*$/.test(raw);
+  const compact = raw.replace(/\s+/g, '');
+  return /^[^=&]+=[^&]*(?:&[^=&]+=[^&]*)*$/.test(compact);
 }
 
 function decodeRedacted(text: string): string {
@@ -352,9 +414,10 @@ export function redactParamString(
   const params = new URLSearchParams(raw);
   const out = new URLSearchParams();
   for (const [k, v] of params.entries()) {
-    const decoded = decodeRepeated(v);
+    const key = foldFullwidth(k);
+    const decoded = decodeRepeated(foldFullwidth(v).replace(/ /g, '+'));
     const hide =
-      isSensitiveKey(k) || isSensitiveKey(decodeRepeated(k));
+      isSensitiveKey(key) || isSensitiveKey(decodeRepeated(key));
     out.append(k, hide ? REDACTED : redactNestedValue(decoded, customRules));
   }
   return decodeRedacted(out.toString());
@@ -369,7 +432,7 @@ function redactFormBody(
 
 function decodeBase64Utf8(raw: string): string | null {
   try {
-    const bin = atob(raw.replace(/\s/g, ''));
+    const bin = atob(raw.replace(/ /g, '+').replace(/[\r\n\t]/g, ''));
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     if (bytes.includes(0)) return null;
@@ -462,6 +525,21 @@ export function redactConsoleArg(
     t = t.replace(PATH_QUERY_RE, (_m, lead: string, path: string) => {
       return lead + redactUrl(path, customRules);
     });
+    t = t.replace(
+      /(^|[\s"'<(])([A-Za-z][A-Za-z0-9_.-]*)=([^\s"'<>]+)/g,
+      (full, lead: string, key: string, value: string) => {
+        if (!/%[0-9A-Fa-f]{2}/.test(value) && !value.includes('%')) return full;
+        const decoded = decodeRepeated(value);
+        if (decoded === value) return full;
+        if (decoded.startsWith('/') || decoded.includes('?') || decoded.includes('=')) {
+          const hidden = decoded.startsWith('http')
+            ? redactUrl(decoded, customRules)
+            : redactUrl(decoded.startsWith('/') ? decoded : `/${decoded}`, customRules);
+          return `${lead}${key}=${hidden}`;
+        }
+        return full;
+      },
+    );
     const decoded = decodeRepeated(t);
     if (decoded === t) break;
     t = decoded;
@@ -470,7 +548,9 @@ export function redactConsoleArg(
     isSensitiveKey(key) ? `"${key}":"${REDACTED}"` : m,
   );
   t = t.replace(BARE_PAIR_RE, (m, lead: string, key: string) =>
-    isSensitiveKey(key) ? `${lead}${key}=${REDACTED}` : m,
+    isSensitiveKey(key) || isSensitiveKey(foldFullwidth(key))
+      ? `${lead}${key}=${REDACTED}`
+      : m,
   );
   t = t.replace(COLON_PAIR_RE, (m, lead: string, key: string) =>
     isSensitiveKey(key) ? `${lead}${key}: ${REDACTED}` : m,
@@ -511,19 +591,21 @@ function redactNestedValue(
     const decoded = decodeRepeated(value);
     if (decoded !== value) return redactNestedValue(decoded, customRules);
   }
-  const asB64 = decodeBase64Utf8(value);
+  const asB64 = decodeBase64Utf8(value.replace(/ /g, '+'));
   if (
     asB64 &&
     (asB64.trim().startsWith('{') ||
       asB64.trim().startsWith('[') ||
-      asB64.trim().startsWith('<'))
+      asB64.trim().startsWith('<') ||
+      /SAML|password|token/i.test(asB64))
   ) {
     const redacted = redactBody(
       asB64,
       asB64.trim().startsWith('<') ? 'application/xml' : undefined,
       customRules,
     );
-    return redacted === asB64 ? value : encodeBase64Utf8(redacted);
+    if (redacted !== asB64) return encodeBase64Utf8(redacted);
+    return REDACTED;
   }
   return redactText(value, customRules);
 }
@@ -533,13 +615,16 @@ export function redactUrl(
   customRules: CustomRedactionRule[] = [],
 ): string {
   try {
-    const u = new URL(url, 'https://example.invalid');
+    const folded = foldFullwidth(url);
+    const u = new URL(folded, 'https://example.invalid');
     const pairs = [...u.searchParams.entries()];
     u.search = '';
     for (const [key, value] of pairs) {
       const decoded = decodeRepeated(value);
       const hide =
-        isSensitiveKey(key) || isSensitiveKey(decodeRepeated(key));
+        isSensitiveKey(key) ||
+        isSensitiveKey(decodeRepeated(key)) ||
+        isSensitiveKey(foldFullwidth(key));
       u.searchParams.append(
         key,
         hide ? REDACTED : redactNestedValue(decoded, customRules),
@@ -565,7 +650,7 @@ export function redactUrl(
       u.hash = redactText(hash, customRules);
     }
     let out = u.href;
-    if (url.startsWith('/') || !/^https?:/i.test(url)) {
+    if (folded.startsWith('/') || !/^https?:/i.test(folded)) {
       out = u.pathname + u.search + u.hash;
     }
     // The host and path stay. Userinfo, query values and hash params are secrets.

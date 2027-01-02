@@ -80,12 +80,15 @@ export async function blurShotDataUrl(
   cssWidth: number,
   cssHeight: number,
 ): Promise<string> {
-  if (!rects.length || cssWidth < 1 || cssHeight < 1) return dataUrl;
+  if (cssWidth < 1 || cssHeight < 1) {
+    throw new Error('shot-size');
+  }
+  if (!rects.length) return dataUrl;
   if (typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap !== 'function') {
-    return dataUrl;
+    throw new Error('shot-cover-unavailable');
   }
   const { bytes, mime } = dataUrlToBytes(dataUrl);
-  if (!bytes.length) return dataUrl;
+  if (!bytes.length) throw new Error('shot-empty');
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
   const blob = new Blob([copy], { type: mime || 'image/jpeg' });
@@ -93,7 +96,7 @@ export async function blurShotDataUrl(
   try {
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
     const ctx = canvas.getContext('2d');
-    if (!ctx) return dataUrl;
+    if (!ctx) throw new Error('shot-cover-unavailable');
     ctx.drawImage(bitmap, 0, 0);
     const scaled = scaleRects(
       rects,
@@ -112,4 +115,15 @@ export async function blurShotDataUrl(
   } finally {
     bitmap.close();
   }
+}
+
+/** Cover the whole captured image when field boxes cannot be trusted. */
+export async function coverEntireShot(
+  dataUrl: string,
+  cssWidth: number,
+  cssHeight: number,
+): Promise<string> {
+  const w = Math.max(1, cssWidth);
+  const h = Math.max(1, cssHeight);
+  return blurShotDataUrl(dataUrl, [{ x: 0, y: 0, w, h }], w, h);
 }

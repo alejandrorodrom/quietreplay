@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: MIT
  */
 
+import { nowMs } from './clock';
+
 export type LastExport = {
   filename: string;
   mime: string;
@@ -48,7 +50,10 @@ export async function saveLastExport(row: LastExport): Promise<void> {
   try {
     const tx = db.transaction(STORE, 'readwrite');
     await idbReq(
-      tx.objectStore(STORE).put({ ...row, savedAt: row.savedAt ?? Date.now() }, KEY),
+      tx.objectStore(STORE).put(
+        { ...row, savedAt: typeof row.savedAt === 'number' ? row.savedAt : nowMs() },
+        KEY,
+      ),
     );
   } finally {
     db.close();
@@ -57,7 +62,7 @@ export async function saveLastExport(row: LastExport): Promise<void> {
 
 export async function loadLastExport(
   ttlMs = LAST_EXPORT_TTL_MS,
-  now = Date.now(),
+  now = nowMs(),
 ): Promise<LastExport | undefined> {
   if (!hasIdb()) return undefined;
   const db = await openDb();
@@ -67,7 +72,7 @@ export async function loadLastExport(
       | LastExport
       | undefined;
     if (!row) return undefined;
-    if (row.savedAt && now - row.savedAt > ttlMs) {
+    if (!row.savedAt || now - row.savedAt > ttlMs) {
       await deleteLastExport();
       return undefined;
     }
@@ -75,6 +80,14 @@ export async function loadLastExport(
   } finally {
     db.close();
   }
+}
+
+/** Drop the last ZIP if it is past its TTL. Safe to call on service-worker start. */
+export async function purgeExpiredLastExport(
+  ttlMs = LAST_EXPORT_TTL_MS,
+  now = nowMs(),
+): Promise<void> {
+  await loadLastExport(ttlMs, now);
 }
 
 export async function deleteLastExport(): Promise<void> {

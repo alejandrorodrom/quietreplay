@@ -73,6 +73,13 @@ function applyLabels(locale: Locale) {
 
 function applyManagedLocks(settings: LoadedSettings) {
   const locale = settings.locale;
+  const failed = document.getElementById('managed-failed');
+  if (failed) {
+    failed.hidden = !settings.managedReadFailed;
+    failed.textContent = settings.managedReadFailed
+      ? t(locale, 'managedReadFailed')
+      : '';
+  }
   const lock = (el: HTMLInputElement, locked: boolean, hintId: string) => {
     el.disabled = locked;
     const hint = document.getElementById(hintId);

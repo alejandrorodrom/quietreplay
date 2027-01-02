@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+import { nowMs } from './clock';
 import type { CapKind, CoverageDraft } from './coverage';
 import type { CapturedEvent } from './types';
 
@@ -114,7 +115,7 @@ export type SaveSessionResult = {
 
 export function sessionExpired(
   session: PersistedSession,
-  now = Date.now(),
+  now = nowMs(),
   ttlMs = SESSION_TTL_MS,
 ): boolean {
   if (!session.savedAt) return true;
@@ -136,7 +137,7 @@ export async function saveSession(
   session: PersistedSession,
 ): Promise<SaveSessionResult> {
   return enqueue(async () => {
-    const row = { ...session, savedAt: session.savedAt || Date.now() };
+    const row = { ...session, savedAt: session.savedAt || nowMs() };
     memory.set(row.tabId, row);
     try {
       await putSession(row);
@@ -218,7 +219,7 @@ export async function deleteAllSessions(): Promise<void> {
 }
 
 export async function deleteExpiredSessions(
-  now = Date.now(),
+  now = nowMs(),
   ttlMs = SESSION_TTL_MS,
 ): Promise<number[]> {
   const rows = await loadAllSessions();

@@ -7,6 +7,7 @@ import {
   eventElement,
   isEditableTarget,
   keydownFieldType,
+  keydownFieldTypeFromEvent,
   keydownFieldTypeOrUnknown,
   maybeMaskKey,
 } from '../../lib/describe-target';
@@ -137,7 +138,7 @@ describe('captureKey / displayKey / maybeMaskKey', () => {
     expect(maybeMaskKey('a', 'text', true)).toBe('*');
     expect(maybeMaskKey('Enter', 'text', true)).toBe('Enter');
     expect(maybeMaskKey('a', 'text', false)).toBe('a');
-    expect(maybeMaskKey('a', undefined, true)).toBe('a');
+    expect(maybeMaskKey('a', undefined, true)).toBe('*');
     expect(maybeMaskKey(undefined, 'text', true)).toBeUndefined();
     expect(maybeMaskKey('x', 'password', false)).toBe('*');
     expect(displayKey('*')).toBe('*');
@@ -208,6 +209,26 @@ describe('captureKey / displayKey / maybeMaskKey', () => {
     expect(eventElement(fallback)).toBe(ed);
     expect(eventElement(new Event('click'))).toBeNull();
     expect(keydownFieldTypeOrUnknown(document.body)).toBeUndefined();
+  });
+
+  it('treats a retargeted closed-shadow keydown as an unknown field', () => {
+    mount(`<div id="host"></div><button id="go">Go</button>`);
+    const host = document.getElementById('host')!;
+    const hostEv = new Event('keydown');
+    Object.defineProperty(hostEv, 'target', { value: host });
+    Object.defineProperty(hostEv, 'composedPath', {
+      value: () => [host, document.body],
+    });
+    expect(keydownFieldTypeFromEvent(hostEv)).toBe('unknown');
+
+    const btn = document.getElementById('go')!;
+    const btnEv = new Event('keydown');
+    Object.defineProperty(btnEv, 'target', { value: btn });
+    Object.defineProperty(btnEv, 'composedPath', {
+      value: () => [btn, document.body],
+    });
+    expect(keydownFieldTypeFromEvent(btnEv)).toBeUndefined();
+    expect(keydownFieldTypeFromEvent(new Event('keydown'))).toBeUndefined();
   });
 
 

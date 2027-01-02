@@ -87,6 +87,11 @@
         "customRules": { "type": "integer" }
       }
     },
+    "notHidden": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "shareCopy": { "type": "boolean" },
     "coverage": {
       "type": ["object", "null"],
       "required": [
@@ -133,7 +138,9 @@
         "lostTailMs": { "type": "number" },
         "unrecordedFrames": { "type": "array", "items": { "type": "string" } },
         "caps": { "type": "array", "items": { "enum": ["events", "bodies"] } },
-        "bodiesTruncated": { "type": "boolean" }
+        "bodiesTruncated": { "type": "boolean" },
+        "screenshotsDropped": { "type": "boolean" },
+        "pageCaptureCut": { "type": "boolean" }
       },
       "additionalProperties": false
     }

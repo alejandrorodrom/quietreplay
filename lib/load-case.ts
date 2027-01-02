@@ -41,13 +41,28 @@ export class QuietReplayCaseError extends Error {
   }
 }
 
+function hasReportShape(r: Record<string, unknown>): boolean {
+  if (typeof r.createdAt !== 'string') return false;
+  if (!r.page || typeof r.page !== 'object') return false;
+  const page = r.page as Record<string, unknown>;
+  if (typeof page.url !== 'string' || typeof page.title !== 'string') return false;
+  if (!r.files || typeof r.files !== 'object') return false;
+  const files = r.files as Record<string, unknown>;
+  if (typeof files.console !== 'string' || typeof files.events !== 'string') {
+    return false;
+  }
+  if (!Array.isArray(files.screenshots)) return false;
+  if (!r.redaction || typeof r.redaction !== 'object') return false;
+  return true;
+}
+
 export function isQuietReplayReport(value: unknown): value is ReportJson {
   if (!value || typeof value !== 'object') return false;
   const r = value as Record<string, unknown>;
-  return (
-    (r.schema === 'quietreplay/v1' || r.schema === 'quietreplay/v2') &&
-    typeof r.createdAt === 'string'
-  );
+  if (r.schema !== 'quietreplay/v1' && r.schema !== 'quietreplay/v2') {
+    return false;
+  }
+  return hasReportShape(r);
 }
 
 function mimeForPath(path: string): string {

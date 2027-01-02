@@ -58,7 +58,7 @@ Graba una página cada vez. El video es el de la pestaña donde pulsaste **Graba
 
 Mientras grabas aparece **Nombre del archivo**. Puedes cambiarlo. Si lo dejas así, se usa ese nombre. El campo se oculta mientras se guarda.
 
-Si la grabación llega a 8.000 notas, QuietReplay conserva las notas más recientes. Si los datos de la página llegan a su límite, se quitan cuerpos antiguos de petición y respuesta y las notas se quedan. La ventana dice qué límite se alcanzó. El icono de la barra muestra **REC!** hasta que guardas.
+Si la grabación llega a 8.000 notas, QuietReplay conserva las notas más recientes. Si los datos de la página llegan a su límite, se quitan cuerpos antiguos de petición y respuesta y las notas se quedan. La ventana dice qué límite se alcanzó. El icono de la barra muestra que hay una grabación en curso hasta que guardas.
 
 Si el video se está grabando de verdad, aparece **Incluir el video** antes de guardar. Si el video falló, esa casilla no se muestra. Ocultar nunca tapa el video. Si ocultar está activado, la casilla empieza desmarcada, la ayuda dice **Déjalo apagado**, y la ventana avisa de que ocultar no tapa el video.
 
@@ -137,7 +137,7 @@ La primera vez que pulsas **Grabar**, y solo si nunca guardaste esta elección, 
 | Cada vez que la página cambia de dirección, con la dirección y el título | Imágenes, estilos y otros archivos que el navegador carga por su cuenta |
 | Los errores que encuentra la página | Las direcciones de la propia QuietReplay |
 | Los mensajes que la página escribe para sí misma (lo que un desarrollador llama consola). Una página hostil puede falsificar, tirar o repetir esas notas, y también las de red y de error. | Lo que ocurre solo dentro de un shadow DOM cerrado (el clic se nombra por el anfitrión), el visor de PDF, arrastrar y soltar, subir un archivo y el desplazamiento. |
-| Las peticiones que hace la página. Una petición «no cargó» si falló o si el sitio respondió con un error. | |
+| Las peticiones que hace la página. Una petición «no cargó» si falló o si el sitio respondió con un error. | Mensajes de WebSocket. Los eventos enviados por el servidor se anotan sin cuerpo. |
 | Capturas al hacer clic, al cambiar de página y una al parar. Como mucho, una cada 2 segundos. | |
 | Un video de esa pestaña, si **Grabar un video** está activado y la grabación sale bien | |
 
@@ -145,7 +145,25 @@ Ocultar, cuando lo activas, tapa en el archivo textos privados habituales: corre
 
 Las capturas tapan los campos de texto, las áreas de texto y las **Zonas que quieres ver borrosas** en la foto. La página no se pone borrosa. El video queda como viste la pantalla.
 
-Si tu organización administra QuietReplay, Ajustes muestra **Administrado por tu organización** en las opciones bloqueadas. Los administradores pueden fijar `forceHiding`, `disableVideo`, `disableNetworkBodies`, `disableRecoveryCopy`, `downloadSubfolder`, `retentionHours` y `requireReviewBeforeShare` con Chrome Enterprise o `ExtensionSettings` de Edge, y pueden bloquear sitios con `runtime_blocked_hosts`.
+Si tu organización administra QuietReplay, Ajustes muestra **Administrado por tu organización** en las opciones bloqueadas. Los administradores pueden fijar `forceHiding`, `disableVideo`, `disableNetworkBodies`, `disableRecoveryCopy`, `downloadSubfolder`, `retentionHours` y `requireReviewBeforeShare` con Chrome Enterprise o `ExtensionSettings` de Edge, y pueden bloquear sitios con `runtime_blocked_hosts`. `retentionHours` cubre las copias de recuperación y el último ZIP en el navegador. No borra un ZIP que ya está en Descargas.
+
+Ejemplo de JSON de política:
+
+```json
+{
+  "forceHiding": true,
+  "disableVideo": false,
+  "disableNetworkBodies": false,
+  "disableRecoveryCopy": false,
+  "downloadSubfolder": "quietreplay",
+  "retentionHours": 24,
+  "requireReviewBeforeShare": true
+}
+```
+
+En Windows, esos valores van en `HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google\Chrome\3rdparty\extensions\<id-de-extensión>\policy`. En macOS, usa un plist administrado de `com.google.Chrome` con las mismas claves bajo el id de la extensión. Google Admin puede subir la política para el id de Chrome Web Store. Intune y GPO usan las plantillas ADMX de Chrome para extensiones administradas. Microsoft Edge usa `ExtensionSettings` y la política de extensiones de Edge, no la ruta de registro de Chrome.
+
+`requireReviewBeforeShare` retiene el ZIP hasta **Guardar una copia para compartir** después de la revisión. Entonces se escribe el archivo original en Descargas.
 
 ## El archivo
 
@@ -173,7 +191,7 @@ Desde la ventana de QuietReplay, elige **Ver un archivo guardado**. El título d
 
 **Abrir archivos**, o suelta un archivo en cualquier parte de la página. Puedes abrir varios a la vez.
 
-Cuando hay una grabación abierta, **Revisar antes de compartir** dice si los clics, los mensajes, la lista de red, las capturas, el video y el nombre del archivo están ocultos. Usa **Ver lista de red**, **Ver capturas** y **Quitar el video**, marca **He revisado el contenido** y luego **Guardar una copia para compartir**. Una frase secreta opcional cifra esa copia.
+Cuando hay una grabación abierta, **Revisar antes de compartir** dice si los clics, los mensajes, la lista de red, las capturas, el video y el nombre del archivo están ocultos, o **No incluido** si esa parte no está. La fila del nombre muestra el nombre del ZIP. Usa **Ver lista de red**, **Ver capturas** y **Quitar el video** cuando esas partes existen, marca **He revisado el contenido** y luego **Guardar una copia para compartir**. La página dice si la copia conservó o dejó fuera el video. Una frase secreta opcional cifra esa copia como un archivo `.qrenc`. Quien la reciba la abre con QuietReplay y la misma frase.
 
 - Una grabación se abre como un elemento en **Grabaciones**.
 - Un archivo que contiene varias grabaciones las abre todas. Si **Título** está vacío, se rellena con el título guardado en ese archivo.

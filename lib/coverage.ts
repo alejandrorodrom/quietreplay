@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: MIT
  */
 
+import { nowMs } from './clock';
+
 /** Why a recording ended. Caps no longer stop capture. */
 export type StopReason = 'user' | 'tab-closed' | 'interrupted' | 'navigated';
 
@@ -50,6 +52,10 @@ export type ReportCoverage = {
   caps?: CapKind[];
   /** True when a request or response body was clipped at the 2 MiB note limit. */
   bodiesTruncated?: boolean;
+  /** True when a screenshot was dropped because covering failed. */
+  screenshotsDropped?: boolean;
+  /** True when page-world notes stopped arriving (for example dispatchEvent was replaced). */
+  pageCaptureCut?: boolean;
 };
 
 export type CoverageDraft = {
@@ -67,6 +73,8 @@ export type CoverageDraft = {
   unrecordedFrames: string[];
   caps: CapKind[];
   bodiesTruncated: boolean;
+  screenshotsDropped: boolean;
+  pageCaptureCut: boolean;
 };
 
 export function newCoverageDraft(
@@ -88,6 +96,8 @@ export function newCoverageDraft(
     unrecordedFrames: [],
     caps: [],
     bodiesTruncated: false,
+    screenshotsDropped: false,
+    pageCaptureCut: false,
   };
 }
 
@@ -138,9 +148,21 @@ export function markBodiesTruncated(draft: CoverageDraft): void {
   draft.bodiesTruncated = true;
 }
 
-export function markInterrupted(draft: CoverageDraft, at = Date.now()): void {
+export function markScreenshotsDropped(draft: CoverageDraft): void {
+  draft.screenshotsDropped = true;
+  draft.truncated = true;
+  if (draft.dropped !== 'start') draft.dropped = 'screenshots';
+}
+
+export function markPageCaptureCut(draft: CoverageDraft): void {
+  draft.pageCaptureCut = true;
+}
+
+export function markInterrupted(draft: CoverageDraft, at?: number): void {
   draft.interrupted = true;
-  if (draft.interruptedAt == null) draft.interruptedAt = at;
+  if (draft.interruptedAt == null) {
+    draft.interruptedAt = at ?? nowMs();
+  }
 }
 
 export function markVideoLost(draft: CoverageDraft): void {
@@ -191,6 +213,8 @@ export function serializeCoverage(
       : undefined,
     caps: draft.caps?.length ? [...draft.caps] : undefined,
     bodiesTruncated: draft.bodiesTruncated ? true : undefined,
+    screenshotsDropped: draft.screenshotsDropped ? true : undefined,
+    pageCaptureCut: draft.pageCaptureCut ? true : undefined,
   };
 }
 
@@ -200,6 +224,8 @@ export function normalizeCoverageDraft(draft: CoverageDraft): CoverageDraft {
   draft.caps ??= [];
   draft.bodiesTruncated ??= false;
   draft.lostTailMs ??= 0;
+  draft.screenshotsDropped ??= false;
+  draft.pageCaptureCut ??= false;
   return draft;
 }
 

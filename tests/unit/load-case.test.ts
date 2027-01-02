@@ -120,6 +120,12 @@ describe('helpers', () => {
   it('detects report shape', () => {
     expect(isQuietReplayReport(minimalReport())).toBe(true);
     expect(isQuietReplayReport({ schema: 'nope' })).toBe(false);
+    expect(
+      isQuietReplayReport({
+        schema: 'quietreplay/v2',
+        createdAt: '2026-11-26T12:00:00.000Z',
+      }),
+    ).toBe(false);
   });
 
   it('derives labels from filenames', () => {

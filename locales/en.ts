@@ -303,8 +303,26 @@ export const en = {
     'If you type a passphrase, the copy is encrypted. The recipient needs the same passphrase to open it.',
   viewerReviewNeedConfirm: 'Confirm that you reviewed the contents before saving a copy.',
   viewerReviewSaved: 'Copy saved to Downloads.',
+  viewerReviewSavedNoVideo: 'Copy saved without the video.',
+  viewerReviewSavedEncrypted:
+    'The encrypted copy is a .qrenc file. The recipient opens it with QuietReplay and the same passphrase.',
   viewerReviewFailed: 'Could not save the copy.',
   viewerReviewNoVideo: 'This recording has no video.',
+  viewerReviewNotIncluded: 'Not included',
+  viewerNetwork: 'Network list',
+  viewerNoNetwork: 'No network list in this recording.',
+  reportCoverageScreenshotsDropped:
+    'A screenshot was left out because hiding could not cover it.',
+  reportCoveragePageCut:
+    'Page notes stopped arriving. The page may have blocked QuietReplay.',
+  managedReadFailed:
+    'QuietReplay could not read the organization policy. The strictest settings are in use.',
+  pendingReview:
+    'Review the recording in the viewer before it is saved to Downloads.',
+  viewerCoverageScreenshotsDropped:
+    'A screenshot was left out because hiding could not cover it.',
+  viewerCoveragePageCut:
+    'Page notes stopped arriving during this recording.',
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -21,6 +21,8 @@ const hidingOffWarningEl = document.getElementById('hiding-off-warning')!;
 const interruptedWarningEl = document.getElementById('interrupted-warning')!;
 const checkpointWarningEl = document.getElementById('checkpoint-warning')!;
 const saveNoticeEl = document.getElementById('save-notice')!;
+const managedFailedEl = document.getElementById('managed-failed')!;
+const pendingReviewEl = document.getElementById('pending-review')!;
 const privacyDialog = document.getElementById('privacy-dialog') as HTMLDialogElement;
 const privacyTitle = document.getElementById('privacy-ask-title')!;
 const privacyBody = document.getElementById('privacy-ask-body')!;
@@ -58,6 +60,7 @@ type LastSave = {
   hidingOff: boolean;
   tabClosed: boolean;
   recovered?: boolean;
+  pendingReview?: boolean;
   notices: string[];
 };
 
@@ -77,6 +80,8 @@ type StatusResponse = {
   checkpointIssue?: 'quota' | 'write' | null;
   captureBodies?: boolean;
   recordingTabId?: number | null;
+  managedReadFailed?: boolean;
+  managed?: { forceHiding?: boolean };
 };
 
 function isRecording(status: TabStatus) {
@@ -201,9 +206,11 @@ function applyLocale(locale: Locale, res: StatusResponse) {
   savedPanel.hidden = !showSaved;
   if (showSaved && lastSave) {
     savedFileEl.textContent = `✓ ${t(locale, 'savedFile', { file: lastSave.filename })}`;
-    savedFolderEl.textContent = t(locale, 'savedFolder', {
-      folder: lastSave.folder,
-    });
+    savedFolderEl.textContent = lastSave.pendingReview
+      ? t(locale, 'pendingReview')
+      : t(locale, 'savedFolder', {
+          folder: lastSave.folder,
+        });
     openViewerBtn.textContent = t(locale, 'openInViewer');
     showFolderBtn.textContent = t(locale, 'showInFolder');
     showFolderBtn.hidden = lastSave.downloadId == null;
@@ -227,9 +234,15 @@ function applyLocale(locale: Locale, res: StatusResponse) {
     recoveredSaveEl.textContent = lastSave.recovered
       ? t(locale, 'recoveredSaved')
       : '';
-    discardSaveBtn.hidden = !(lastSave.tabClosed || lastSave.recovered);
+    discardSaveBtn.hidden = !(
+      lastSave.tabClosed ||
+      lastSave.recovered ||
+      lastSave.pendingReview
+    );
     discardSaveBtn.textContent = t(locale, 'discardSave');
-    saveNoticeEl.textContent = '';
+    saveNoticeEl.textContent = lastSave.pendingReview
+      ? t(locale, 'pendingReview')
+      : '';
   } else {
     recoveredSaveEl.textContent = '';
     const noticeMap: Record<string, string> = {
@@ -254,6 +267,20 @@ function applyLocale(locale: Locale, res: StatusResponse) {
   privacyHide.textContent = t(locale, 'privacyAskHide');
   privacyKeep.textContent = t(locale, 'privacyAskKeep');
   privacyNeedChoice.textContent = t(locale, 'privacyAskNeedChoice');
+  privacyKeep.hidden = Boolean(res.managed?.forceHiding);
+  privacyKeep.disabled = Boolean(res.managed?.forceHiding);
+
+  const managedFailedText = res.managedReadFailed
+    ? t(locale, 'managedReadFailed')
+    : '';
+  if (managedFailedEl.textContent !== managedFailedText) {
+    managedFailedEl.textContent = managedFailedText;
+  }
+  const pendingText =
+    showSaved && lastSave?.pendingReview ? t(locale, 'pendingReview') : '';
+  if (pendingReviewEl.textContent !== pendingText) {
+    pendingReviewEl.textContent = pendingText;
+  }
 
   if (!recording || !res.videoEnabled) {
     videoStatusEl.hidden = true;

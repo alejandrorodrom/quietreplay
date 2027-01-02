@@ -49,6 +49,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- With hiding on, keys typed inside a closed shadow root are stored as `*`, even when the host is a plain `div`
+- Screenshots cover a closed shadow host when the inner fields cannot be read, and a screenshot that cannot be covered is left out of the ZIP
+- Screenshots are kept in a separate IndexedDB store so a recovered ZIP can include them after the recorder restarts
+- **Review before sharing** reports what the open file actually contains. A share copy is rewritten, and the status line says whether the video was left out
+- If organization policy asks for a review before sharing, the ZIP stays out of Downloads until that review is saved
+- If the organization policy cannot be read, QuietReplay uses the strictest settings and says so
+- Page notes use a new channel after each injection. A huge sequence jump is rejected. If page notes stop arriving, the report says so
+- With hiding on, SAML responses, spaced IBANs, short base64 JSON, CDATA JSON, and full-width keys are covered. A bare 11-digit id, a short SKU, and a 44-character hash stay visible
 - With hiding on, keys typed inside shadow DOM and custom elements are stored as `*`, and `contenteditable` notes no longer keep the typed text
 - Screenshots cover fields on the captured image. The page itself is not blurred, so recording no longer flickers
 - The report again includes the page address, title, and browser details

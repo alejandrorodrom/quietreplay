@@ -10,6 +10,8 @@ export type SensitiveRect = {
   h: number;
 };
 
+import { isClosedShadowHost, openOrClosedShadow } from './describe-target';
+
 const DEFAULT_SELECTORS = [
   'input',
   'textarea',
@@ -64,8 +66,17 @@ function walkRoot(
       ? [root, ...Array.from(root.querySelectorAll('*'))]
       : Array.from(root.querySelectorAll('*'));
   for (const el of all) {
-    const shadow = el.shadowRoot;
-    if (shadow) walkRoot(shadow, selectors, out, ox, oy);
+    const shadow = openOrClosedShadow(el);
+    if (shadow) {
+      try {
+        walkRoot(shadow, selectors, out, ox, oy);
+      } catch {
+        pushRect(out, el, ox, oy);
+      }
+    } else if (isClosedShadowHost(el)) {
+      // Closed root we cannot walk: cover the whole host, like a cross-origin iframe.
+      pushRect(out, el, ox, oy);
+    }
     if (el instanceof HTMLIFrameElement) {
       try {
         const doc = el.contentDocument;

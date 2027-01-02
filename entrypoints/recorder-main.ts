@@ -36,6 +36,7 @@ export default defineUnlistedScript(() => {
   const abort = new AbortController();
   const pending: Record<string, unknown>[] = [];
   const MAX_PENDING = 500;
+  const nativeDispatch = EventTarget.prototype.dispatchEvent;
 
   const emit = (payload: Record<string, unknown>) => {
     if (stopped) return;
@@ -48,7 +49,8 @@ export default defineUnlistedScript(() => {
     const body = JSON.stringify({ ...payload, seq });
     void signPagePayload(handshakeKey, body).then((mac) => {
       if (stopped) return;
-      document.dispatchEvent(
+      nativeDispatch.call(
+        document,
         new CustomEvent(pageEventChannel(channelId), {
           detail: { body, mac },
         }),
@@ -59,7 +61,8 @@ export default defineUnlistedScript(() => {
   const boot = (key: string, bodies: boolean, channel?: string) => {
     if (ready || !key) return;
     handshakeKey = key;
-    channelId = typeof channel === 'string' && channel ? channel : key;
+    if (typeof channel !== 'string' || !channel) return;
+    channelId = channel;
     captureBodies = bodies === true;
     ready = true;
     if (!captureStarted) {

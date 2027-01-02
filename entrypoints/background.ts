@@ -4,7 +4,7 @@
  */
 
 import { base64ToBlob } from '../lib/binary';
-import { blurShotDataUrl } from '../lib/blur-shot';
+import { blurShotDataUrl, coverEntireShot } from '../lib/blur-shot';
 import { CircularBuffer } from '../lib/buffer';
 import {
   mergeCheckpointEvents,
@@ -25,6 +25,8 @@ import {
   markDeniedOrigin,
   markCheckpointTail,
   markInterrupted,
+  markPageCaptureCut,
+  markScreenshotsDropped,
   markUnrecordedFrame,
   markVideoLost,
   newCoverageDraft,
@@ -39,7 +41,19 @@ import {
   hostFromUrl,
   sanitizeZipFilename,
 } from '../lib/filename';
-import { deleteLastExport, saveLastExport } from '../lib/last-export';
+import {
+  deleteLastExport,
+  loadLastExport,
+  purgeExpiredLastExport,
+  saveLastExport,
+} from '../lib/last-export';
+import {
+  deleteAllShots,
+  deleteShotsForTab,
+  loadShotsForTab,
+  mergeShots,
+  saveShot,
+} from '../lib/shot-store';
 import {
   deleteNotesRow,
   notesForMirror,
@@ -124,6 +138,7 @@ type LastSave = {
   hidingOff: boolean;
   tabClosed: boolean;
   recovered: boolean;
+  pendingReview?: boolean;
   notices: string[];
 };
 
@@ -175,7 +190,11 @@ async function deleteNotes(tabId: number) {
   try {
     await deleteNotesRow(tabId);
   } catch {
-    /* tab cleanup continues */
+    const st = tabs.get(tabId);
+    if (st) {
+      st.notesIssue = true;
+      st.checkpointIssue = st.checkpointIssue ?? 'write';
+    }
   }
 }
 
@@ -321,6 +340,12 @@ async function exportCheckpoint(
   }
   if (stored.videoWanted) markVideoLost(stored.coverage);
   markCheckpointTail(stored.coverage);
+  const shots = await loadShotsForTab(stored.tabId, stored.token);
+  if (stored.lastCaptureAt > 0 && shots.length === 0) {
+    markScreenshotsDropped(stored.coverage);
+  }
+  const merged = mergeShots(events, shots);
+  stored.events = merged;
   const coverage = serializeCoverage(stored.coverage, {
     stoppedAt: nowMs(),
     stopReason,
@@ -328,7 +353,7 @@ async function exportCheckpoint(
     hidingEnabled: settings.obfuscationEnabled,
   });
   try {
-    const { blob, filename: autoName } = await buildZipBlob(events, settings, {
+    const { blob, filename: autoName } = await buildZipBlob(merged, settings, {
       extensionVersion: chrome.runtime.getManifest().version,
       videoBlob: null,
       extensionId: chrome.runtime.id,
@@ -342,11 +367,14 @@ async function exportCheckpoint(
     let binary = '';
     for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!);
     const dataUrl = `data:application/zip;base64,${btoa(binary)}`;
-    const downloadId = await chrome.downloads.download({
-      url: dataUrl,
-      filename: `${folder}/${filename}`,
-      saveAs: false,
-    });
+    const hold = settings.managed.requireReviewBeforeShare === true;
+    const downloadId = hold
+      ? null
+      : await chrome.downloads.download({
+          url: dataUrl,
+          filename: `${folder}/${filename}`,
+          saveAs: false,
+        });
     try {
       await saveLastExport({
         filename,
@@ -363,6 +391,7 @@ async function exportCheckpoint(
       hidingOff: !settings.obfuscationEnabled,
       tabClosed: stopReason === 'tab-closed',
       recovered: true,
+      pendingReview: hold,
       notices: saveNotices({
         hidingEnabled: settings.obfuscationEnabled,
         videoIncluded: false,
@@ -372,7 +401,7 @@ async function exportCheckpoint(
         recovered: true,
       }),
     });
-    return typeof downloadId === 'number';
+    return hold || typeof downloadId === 'number';
   } catch {
     /* download can fail if the browser is shutting down */
     return false;
@@ -381,10 +410,14 @@ async function exportCheckpoint(
 
 async function restoreArmed() {
   const bootSettings = await getSettings();
-  await deleteExpiredSessions(
-    nowMs(),
-    retentionMs(bootSettings.managed, SESSION_TTL_MS),
-  );
+  const ttl = retentionMs(bootSettings.managed, SESSION_TTL_MS);
+  const expired = await deleteExpiredSessions(nowMs(), ttl);
+  for (const tabId of expired) await deleteShotsForTab(tabId);
+  await purgeExpiredLastExport(ttl, nowMs());
+  if (recoveryDisabled(bootSettings)) {
+    await deleteLastExport();
+    await deleteAllShots();
+  }
   const data = await chrome.storage.session.get([ARMED_KEY, VIDEO_KEY]);
   const payload = (data[ARMED_KEY] ?? {}) as Record<string, PersistedArm>;
   const videoMeta = data[VIDEO_KEY] as
@@ -427,6 +460,7 @@ async function restoreArmed() {
       if (saved) {
         await deleteSession(row.tabId);
         await deleteNotes(row.tabId);
+        await deleteShotsForTab(row.tabId);
       }
     }
     return;
@@ -477,6 +511,7 @@ async function restoreArmed() {
       }
       await deleteSession(tabId);
       await deleteNotes(tabId);
+      await deleteShotsForTab(tabId);
       continue;
     }
     if (!meta && stored) {
@@ -491,6 +526,7 @@ async function restoreArmed() {
       if (saved) {
         await deleteSession(tabId);
         await deleteNotes(tabId);
+        await deleteShotsForTab(tabId);
       }
       continue;
     }
@@ -515,12 +551,50 @@ async function restoreArmed() {
       markCheckpointTail(coverage);
     }
     if (meta?.status === 'saving') {
-      markInterrupted(coverage);
+      const events = mergeShots(
+        mergedEvents,
+        await loadShotsForTab(tabId, token),
+      );
+      markInterrupted(coverage, nowMs());
+      const saved = await exportCheckpoint(
+        {
+          ...(stored ?? {
+            tabId,
+            token,
+            eventName: meta.eventName ?? `qr-${token.slice(0, 12)}`,
+            originPattern,
+            coverage,
+            capNotice: meta.capNotice ?? null,
+            lastCaptureAt: 0,
+            events,
+            bodies: [],
+            networkBodyChars: 0,
+            interrupted: true,
+            videoWanted: false,
+            savedAt: nowMs(),
+          }),
+          events,
+          coverage,
+        },
+        'interrupted',
+      );
+      if (saved) {
+        await deleteSession(tabId);
+        await deleteNotes(tabId);
+        await deleteShotsForTab(tabId);
+      }
+      continue;
     }
     if ((stored?.videoWanted || videoMeta?.videoTabId === tabId) && videoTabId !== tabId) {
       markVideoLost(coverage);
     }
-    const buffer = restoreBufferFromCheckpoint(mergedEvents);
+    const restoredShots = await loadShotsForTab(tabId, token);
+    if ((stored?.lastCaptureAt ?? 0) > 0 && restoredShots.length === 0) {
+      markScreenshotsDropped(coverage);
+    }
+    const buffer = restoreBufferFromCheckpoint(
+      mergeShots(mergedEvents, restoredShots),
+    );
     tabs.set(tabId, {
       status: 'armed',
       buffer,
@@ -532,9 +606,8 @@ async function restoreArmed() {
       originPattern,
       coverage,
       capNotice: stored?.capNotice ?? meta?.capNotice ?? null,
-      handshakeNonce:
-        stored?.handshakeNonce ?? meta?.handshakeNonce ?? randomToken(),
-      channelId: meta?.channelId ?? randomToken().slice(0, 16),
+      handshakeNonce: randomToken(),
+      channelId: randomToken().slice(0, 16),
       stopReason: 'user',
       checkpointIssue: null,
       notesIssue: false,
@@ -595,7 +668,12 @@ function reapplyBadge(tabId: number) {
 async function collectShotRects(
   tabId: number,
   extra: string[],
-): Promise<{ rects: SensitiveRect[]; cssWidth: number; cssHeight: number }> {
+): Promise<{
+  rects: SensitiveRect[];
+  cssWidth: number;
+  cssHeight: number;
+  ok: boolean;
+}> {
   try {
     const frames = await chrome.scripting.executeScript({
       target: { tabId, allFrames: true },
@@ -625,9 +703,10 @@ async function collectShotRects(
       rects: top?.rects ?? [],
       cssWidth: top?.cssWidth ?? 0,
       cssHeight: top?.cssHeight ?? 0,
+      ok: Boolean(top),
     };
   } catch {
-    return { rects: [], cssWidth: 0, cssHeight: 0 };
+    return { rects: [], cssWidth: 0, cssHeight: 0, ok: false };
   }
 }
 
@@ -655,23 +734,46 @@ async function captureShot(tabId: number, st: TabState) {
         settings.customBlurSelectors,
       );
       try {
-        dataUrl = await blurShotDataUrl(
-          dataUrl,
-          collected.rects,
-          collected.cssWidth,
-          collected.cssHeight,
-        );
+        if (!collected.ok || collected.cssWidth < 1 || collected.cssHeight < 1) {
+          dataUrl = await coverEntireShot(
+            dataUrl,
+            collected.cssWidth || 1,
+            collected.cssHeight || 1,
+          );
+        } else {
+          dataUrl = await blurShotDataUrl(
+            dataUrl,
+            collected.rects,
+            collected.cssWidth,
+            collected.cssHeight,
+          );
+        }
       } catch {
-        /* keep the plain shot rather than drop it */
+        try {
+          dataUrl = await coverEntireShot(
+            dataUrl,
+            collected.cssWidth || 1280,
+            collected.cssHeight || 720,
+          );
+        } catch {
+          markScreenshotsDropped(st.coverage);
+          return;
+        }
       }
     }
-    const outcome = st.buffer.push({
-      kind: 'screenshot',
+    const shot = {
+      kind: 'screenshot' as const,
       t: now,
       id: `s-${now}`,
       mime: 'image/jpeg',
       dataUrl,
-    });
+    };
+    const outcome = st.buffer.push(shot);
+    try {
+      if (!recoveryDisabled(settings)) await saveShot(tabId, st.token, shot);
+    } catch {
+      markScreenshotsDropped(st.coverage);
+    }
     if (outcome.dropped) forgetNetworkBody(st, outcome.dropped);
     if (outcome.result === 'trimmed') {
       st.coverage.truncated = true;
@@ -713,26 +815,36 @@ async function noteUnrecordedFrames(tabId: number, st: TabState) {
       target: { tabId, allFrames: true },
       world: 'ISOLATED',
       func: () => {
-        const blocked: string[] = [];
+        const recorded = Boolean(
+          (window as unknown as { __quietreplay_bridge?: boolean })
+            .__quietreplay_bridge,
+        );
+        const children: string[] = [];
         for (const frame of Array.from(document.querySelectorAll('iframe'))) {
           try {
-            if (frame.contentDocument) continue;
+            children.push(new URL(frame.src || 'about:blank', location.href).origin);
           } catch {
-            /* cross-origin without access */
-          }
-          try {
-            blocked.push(new URL(frame.src, location.href).origin);
-          } catch {
-            if (frame.src) blocked.push(frame.src);
+            if (frame.src) children.push(frame.src);
           }
         }
-        return blocked;
+        return {
+          origin: location.origin,
+          recorded,
+          children,
+        };
       },
     });
+    const recordedOrigins = new Set<string>();
+    const childOrigins = new Set<string>();
     for (const row of listed) {
-      for (const origin of row.result ?? []) {
-        markUnrecordedFrame(st.coverage, origin);
-      }
+      const result = row.result;
+      if (!result) continue;
+      if (result.recorded && result.origin) recordedOrigins.add(result.origin);
+      for (const origin of result.children ?? []) childOrigins.add(origin);
+    }
+    for (const origin of childOrigins) {
+      if (!origin || origin === 'null' || origin === 'about:') continue;
+      if (!recordedOrigins.has(origin)) markUnrecordedFrame(st.coverage, origin);
     }
   } catch {
     /* listing frames is best effort */
@@ -744,6 +856,8 @@ async function injectCapture(tabId: number, st: TabState): Promise<boolean> {
   reinjecting.add(tabId);
   try {
     const settings = await getSettings();
+    st.handshakeNonce = randomToken();
+    st.channelId = randomToken().slice(0, 16);
     const frames = { tabId, allFrames: true } as const;
     await chrome.scripting.executeScript({
       target: frames,
@@ -897,6 +1011,7 @@ async function clearTabCapture(tabId: number) {
   tabs.delete(tabId);
   await deleteSession(tabId);
   await deleteNotes(tabId);
+  await deleteShotsForTab(tabId);
   await persistArmed();
   await setBadge(tabId, 'idle');
 }
@@ -1138,18 +1253,25 @@ async function saveAndStopTab(
     const dataUrl = `data:application/zip;base64,${btoa(binary)}`;
     const folder =
       settings.downloadSubfolder.replace(/[/\\]/g, '') || 'quietreplay';
-    const downloadId = await chrome.downloads.download({
-      url: dataUrl,
-      filename: `${folder}/${filename}`,
-      saveAs: false,
-    });
+    const hold = settings.managed.requireReviewBeforeShare === true;
+    const downloadId = hold
+      ? null
+      : await chrome.downloads.download({
+          url: dataUrl,
+          filename: `${folder}/${filename}`,
+          saveAs: false,
+        });
     exported = true;
     try {
-      await saveLastExport({
-        filename,
-        mime: 'application/zip',
-        bytes: buffer,
-      });
+      if (!recoveryDisabled(settings) || hold) {
+        await saveLastExport({
+          filename,
+          mime: 'application/zip',
+          bytes: buffer,
+        });
+      } else {
+        await deleteLastExport();
+      }
     } catch {
       /* viewer can still ask the user to open the downloaded file */
     }
@@ -1160,6 +1282,7 @@ async function saveAndStopTab(
       hidingOff: !settings.obfuscationEnabled,
       tabClosed: stopReason === 'tab-closed',
       recovered: false,
+      pendingReview: hold,
       notices: saveNotices({
         hidingEnabled: settings.obfuscationEnabled,
         videoIncluded: Boolean(videoBlob && videoBlob.size > 0),
@@ -1175,6 +1298,7 @@ async function saveAndStopTab(
     tabs.delete(tabId);
     await deleteSession(tabId);
     await deleteNotes(tabId);
+    await deleteShotsForTab(tabId);
     await persistArmed();
     if (exported) {
       await setBadge(tabId, 'ready');
@@ -1321,6 +1445,20 @@ export default defineBackground(() => {
       }
       return false;
     }
+    if (msg?.type === 'qr:page-cut') {
+      const tabId = sender.tab?.id;
+      const st = tabId != null ? tabs.get(tabId) : undefined;
+      if (st?.status === 'armed') markPageCaptureCut(st.coverage);
+      return false;
+    }
+    if (msg?.type === 'qr:frames-changed') {
+      const tabId = sender.tab?.id;
+      const st = tabId != null ? tabs.get(tabId) : undefined;
+      if (tabId != null && st?.status === 'armed') {
+        void injectCapture(tabId, st);
+      }
+      return false;
+    }
     void (async () => {
       await restoreReady;
       if (msg?.type === 'qr:focus-tab') {
@@ -1365,6 +1503,7 @@ export default defineBackground(() => {
           captureBodies: settings.captureBodies,
           locked: settings.locked,
           managed: settings.managed,
+          managedReadFailed: settings.managedReadFailed,
           recordingTabId: otherRecording?.[0] ?? null,
           suggestedFilename: tabId
             ? await suggestedFilenameForTab(tabId)
@@ -1396,6 +1535,33 @@ export default defineBackground(() => {
         await chrome.storage.local.remove([NOTICE_KEY, LAST_SAVE_KEY]);
         await chrome.storage.session.remove([NOTICE_KEY, LAST_SAVE_KEY]);
         await deleteLastExport();
+        sendResponse({ ok: true });
+        return;
+      }
+      if (msg?.type === 'qr:release-reviewed') {
+        const saved = await readLastSave();
+        const lastSave = saved.lastSave;
+        const settings = await getSettings();
+        if (lastSave?.pendingReview) {
+          const row = await loadLastExport();
+          if (row) {
+            const bytes = new Uint8Array(row.bytes);
+            let binary = '';
+            for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!);
+            const dataUrl = `data:application/zip;base64,${btoa(binary)}`;
+            const downloadId = await chrome.downloads.download({
+              url: dataUrl,
+              filename: `${lastSave.folder}/${lastSave.filename}`,
+              saveAs: false,
+            });
+            await rememberLastSave({
+              ...lastSave,
+              downloadId: typeof downloadId === 'number' ? downloadId : null,
+              pendingReview: false,
+            });
+            if (recoveryDisabled(settings)) await deleteLastExport();
+          }
+        }
         sendResponse({ ok: true });
         return;
       }

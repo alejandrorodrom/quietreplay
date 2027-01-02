@@ -25,7 +25,7 @@ export const SENSITIVE_HEADER_SUBSTRINGS = [
 ];
 
 export const SENSITIVE_KEY_RE =
-  /pass(word)?|pwd|secret|token|api[-_]?key|auth|session|jwt|otp|pin|cvv|card|csrf|xsrf|dni|documento/i;
+  /pass(word)?|pwd|secret|token|api[-_]?key|auth|session|jwt|otp|pin|cvv|card|csrf|xsrf|dni|documento|saml/i;
 
 /**
  * Extra query/form names matched as whole words so `postcode`, `zipcode`,
@@ -84,6 +84,10 @@ function keyWords(key: string): string[] {
 /** True when a JSON, query or form field name should hide its value. */
 export function isSensitiveKey(key: string): boolean {
   if (!key) return false;
+  const folded = key.replace(/[\uFF01-\uFF5E]/g, (ch) =>
+    String.fromCharCode(ch.charCodeAt(0) - 0xfee0),
+  );
+  if (folded !== key) return isSensitiveKey(folded);
   const early = normalizeKeyName(key);
   if (
     SENSITIVE_KEY_ALLOWLIST.has(early) ||
@@ -128,7 +132,11 @@ export const IPV6_RE =
 
 /** Phones with a + or a separator. A bare digit string is an id, not a phone. */
 export const PHONE_RE =
-  /(?<![A-Za-z0-9])(?:\+\d{1,3}[\s.-])?(?:\(\d{2,4}\)[\s.-]?|\d{2,4}[\s.-])\d{3}[\s.-]\d{4}(?![A-Za-z0-9])/g;
+  /(?<![A-Za-z0-9])(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?|\d{2,4}[\s.-])\d{3}[\s.-]\d{4}(?![A-Za-z0-9])/g;
+
+/** UK (+44) and Brazil (+55) numbers written with a country code. */
+export const INTL_PHONE_RE =
+  /(?<![A-Za-z0-9])\+(?:44|55)[\s.-]?\d{2,3}[\s.-]?\d{4,5}[\s.-]?\d{4}(?![A-Za-z0-9])/g;
 
 /** Peru mobiles: 9 digits starting with 9, optional +51. */
 export const PE_PHONE_RE =
@@ -147,15 +155,20 @@ export const PE_DNI_BARE_RE = /\b(?!(?:19|20)\d{6})\d{8}\b/g;
 export const CARD_CANDIDATE_RE =
   /\b(?:\d[ -]*?){13,19}\b/g;
 
-/** Peru RUC: 11 digits starting with 10, 15, 16, 17 or 20. */
-export const PE_RUC_RE = /\b(?:10|15|16|17|20)\d{9}\b/g;
+/** Peru RUC next to its label, so a bare 11-digit id is left alone. */
+export const PE_RUC_RE =
+  /\b(?:ruc)\s*[:#-]?\s*(?:10|15|16|17|20)\d{9}\b/gi;
 
-/** Brazil CPF, formatted or bare 11 digits. */
-export const BR_CPF_RE =
-  /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g;
+/** Brazil CPF with punctuation, so a bare 11-digit id is left alone. */
+export const BR_CPF_RE = /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g;
 
-/** IBAN: country code, check digits, then 11–30 alphanumerics. */
-export const IBAN_RE = /\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/g;
+/** Brazil CPF next to its label, including an unpunctuated 11-digit value. */
+export const BR_CPF_LABELED_RE =
+  /\bcpf\s*[:#-]?\s*\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/gi;
+
+/** IBAN: country code, check digits, then 11–30 alphanumerics, optional spaces. */
+export const IBAN_RE =
+  /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]){11,30}\b/g;
 
 export const GRAPHQL_SENSITIVE_ARG_RE =
   /\b(password|passwd|pwd|secret|token|api[_-]?key|authorization|otp|pin)\s*:\s*("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,)}]+)/gi;
@@ -176,6 +189,23 @@ export function luhnValid(digits: string): boolean {
     alt = !alt;
   }
   return sum % 10 === 0;
+}
+
+/** ISO 13616 check: rearranged IBAN mod 97 must equal 1. */
+export function ibanValid(raw: string): boolean {
+  const compact = raw.replace(/\s+/g, '').toUpperCase();
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(compact)) return false;
+  const rearranged = compact.slice(4) + compact.slice(0, 4);
+  let expanded = '';
+  for (const ch of rearranged) {
+    const code = ch.charCodeAt(0);
+    expanded += code >= 65 && code <= 90 ? String(code - 55) : ch;
+  }
+  let rest = 0;
+  for (const digit of expanded) {
+    rest = (rest * 10 + (digit.charCodeAt(0) - 48)) % 97;
+  }
+  return rest === 1;
 }
 
 export function highEntropy(s: string): boolean {

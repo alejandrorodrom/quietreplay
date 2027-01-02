@@ -15,12 +15,22 @@ const KEY = 'quietreplay.settings';
 
 export type LoadedSettings = Settings & {
   managed: ManagedPolicy;
+  managedReadFailed: boolean;
   locked: {
     obfuscationEnabled: boolean;
     videoEnabled: boolean;
     captureBodies: boolean;
     downloadSubfolder: boolean;
   };
+};
+
+/** Applied when chrome.storage.managed cannot be read. */
+export const RESTRICTIVE_MANAGED: ManagedPolicy = {
+  forceHiding: true,
+  disableVideo: true,
+  disableNetworkBodies: true,
+  disableRecoveryCopy: true,
+  requireReviewBeforeShare: true,
 };
 
 function asBool(value: unknown): boolean | undefined {
@@ -85,6 +95,7 @@ export function applyManagedSettings(
   return {
     ...next,
     managed,
+    managedReadFailed: false,
     locked: {
       obfuscationEnabled: managed.forceHiding === true,
       videoEnabled: managed.disableVideo === true,
@@ -94,14 +105,26 @@ export function applyManagedSettings(
   };
 }
 
-async function readManaged(): Promise<ManagedPolicy> {
+async function readManaged(): Promise<{
+  managed: ManagedPolicy;
+  failed: boolean;
+}> {
   try {
-    if (!chrome.storage?.managed) return {};
+    if (!chrome.storage?.managed) return { managed: {}, failed: false };
     const raw = (await chrome.storage.managed.get(null)) as Record<string, unknown>;
-    return parseManaged(raw);
+    return { managed: parseManaged(raw), failed: false };
   } catch {
-    return {};
+    return { managed: { ...RESTRICTIVE_MANAGED }, failed: true };
   }
+}
+
+function withManaged(
+  settings: Settings,
+  result: { managed: ManagedPolicy; failed: boolean },
+): LoadedSettings {
+  const loaded = applyManagedSettings(settings, result.managed);
+  loaded.managedReadFailed = result.failed;
+  return loaded;
 }
 
 export async function loadSettings(): Promise<LoadedSettings> {
@@ -112,7 +135,7 @@ export async function loadSettings(): Promise<LoadedSettings> {
   if (!data[KEY] || storedVersion < SETTINGS_VERSION) {
     await chrome.storage.local.set({ [KEY]: next });
   }
-  return applyManagedSettings(next, await readManaged());
+  return withManaged(next, await readManaged());
 }
 
 export async function saveSettings(
@@ -120,6 +143,7 @@ export async function saveSettings(
 ): Promise<LoadedSettings> {
   const current = await loadSettings();
   const managed = current.managed;
+  const managedReadFailed = current.managedReadFailed;
   const unlocked: Partial<Settings> = { ...patch };
   if (managed.forceHiding) delete unlocked.obfuscationEnabled;
   if (managed.disableVideo) delete unlocked.videoEnabled;
@@ -135,7 +159,9 @@ export async function saveSettings(
       unlocked.customBlurSelectors ?? current.customBlurSelectors,
   });
   await chrome.storage.local.set({ [KEY]: stored });
-  return applyManagedSettings(stored, managed);
+  const loaded = applyManagedSettings(stored, managed);
+  loaded.managedReadFailed = managedReadFailed;
+  return loaded;
 }
 
 export function detectDefaultLocale(): Locale {
@@ -158,7 +184,7 @@ export async function ensureSettings(): Promise<LoadedSettings> {
       locale: detectDefaultLocale(),
     };
     await chrome.storage.local.set({ [KEY]: initial });
-    return applyManagedSettings(initial, await readManaged());
+    return withManaged(initial, await readManaged());
   }
   return loadSettings();
 }

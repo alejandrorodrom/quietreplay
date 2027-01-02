@@ -49,6 +49,14 @@ y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ### Corregido
 
+- Con ocultar activado, las teclas dentro de un shadow DOM cerrado se guardan como `*`, aunque el anfitrión sea un `div`
+- Las capturas tapan el anfitrión de un shadow cerrado cuando no se pueden leer los campos de dentro, y una captura que no se puede tapar se deja fuera del ZIP
+- Las capturas se guardan en un almacén IndexedDB propio para que un ZIP recuperado pueda incluirlas si se reinicia el grabador
+- **Revisar antes de compartir** dice lo que contiene el archivo abierto. La copia para compartir se reescribe, y el aviso dice si se dejó fuera el video
+- Si la política pide revisar antes de compartir, el ZIP no entra en Descargas hasta guardar esa revisión
+- Si no se puede leer la política de la organización, QuietReplay usa los ajustes más estrictos y lo dice
+- Las notas de la página usan un canal nuevo en cada inyección. Un salto enorme de secuencia se rechaza. Si dejan de llegar notas, el informe lo dice
+- Con ocultar activado, se tapan respuestas SAML, IBAN con espacios, JSON corto en base64, JSON en CDATA y claves de ancho completo. Un id de 11 dígitos sin etiqueta, un SKU corto y un hash de 44 caracteres se dejan visibles
 - Con ocultar activado, las teclas dentro de shadow DOM y de elementos personalizados se guardan como `*`, y las notas de `contenteditable` ya no conservan el texto escrito
 - Las capturas tapan los campos en la imagen. La página no se pone borrosa, así que la grabación ya no parpadea
 - El informe vuelve a incluir la dirección, el título y los datos del navegador

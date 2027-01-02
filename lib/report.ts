@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+import { nowMs } from './clock';
 import { coverageBaseMs, coverageGaps, type ReportCoverage } from './coverage';
 import { displayKey, maybeMaskKey } from './describe-target';
 import { t } from './i18n';
@@ -53,6 +54,7 @@ export type ReportJson = {
     selector?: string;
     text?: string;
     url?: string;
+    frameId?: number;
   }[];
   files: {
     har: string | null;
@@ -67,6 +69,10 @@ export type ReportJson = {
     customRules: number;
   };
   coverage?: ReportCoverage | null;
+  /** What hiding did not cover in this file. */
+  notHidden?: string[];
+  /** True when this file is a reviewed copy saved from the viewer. */
+  shareCopy?: boolean;
 };
 
 function envFrom(events: CapturedEvent[]) {
@@ -105,7 +111,7 @@ export async function buildReport(
   const obfuscate = settings.obfuscationEnabled;
   const locale: Locale = settings.locale;
   const env = envFrom(events);
-  const now = Date.now();
+  const now = nowMs();
   const fallbackFrom = events[0]?.t ?? now;
   const from = coverageBaseMs(opts.coverage ?? undefined, fallbackFrom);
   const to = events[events.length - 1]?.t ?? now;
@@ -156,6 +162,7 @@ export async function buildReport(
           type: e.kind,
           selector: e.selector,
           text: key ? displayKey(key) : undefined,
+          frameId: e.frameId,
         };
       }
       if (e.kind === 'click') {
@@ -166,6 +173,7 @@ export async function buildReport(
           text: e.text
             ? maybeRedactText(obfuscate, e.text, custom)
             : undefined,
+          frameId: e.frameId,
         };
       }
       if (e.kind === 'navigation') {
@@ -174,6 +182,7 @@ export async function buildReport(
           type: 'navigation',
           url: maybeRedactUrl(obfuscate, e.url, custom),
           text: maybeRedactText(obfuscate, e.title, custom),
+          frameId: e.frameId,
         };
       }
       return { t: 0, type: 'unknown' };
@@ -224,11 +233,37 @@ export async function buildReport(
       customRules: custom.length,
     },
     coverage: opts.coverage ?? null,
+    notHidden: notHiddenNotes(reportDraftFiles(opts), locale, opts.coverage),
   };
 
   const md = buildMarkdown(report, locale, custom, obfuscate);
   await mapInChunks(events, 200, () => null);
   return { report, markdown: md };
+}
+
+function reportDraftFiles(opts: {
+  screenshotFiles: string[];
+  hasVideo: boolean;
+}): { screenshots: string[]; video: boolean } {
+  return { screenshots: opts.screenshotFiles, video: opts.hasVideo };
+}
+
+function notHiddenNotes(
+  files: { screenshots: string[]; video: boolean },
+  locale: Locale,
+  coverage: ReportCoverage | undefined,
+): string[] {
+  const notes: string[] = [];
+  if (files.screenshots.length) {
+    notes.push(t(locale, 'reportNotHiddenScreenshots'));
+    notes.push(t(locale, 'reportNotHiddenVisibleText'));
+  }
+  if (files.video || coverage?.videoIncluded) {
+    notes.push(t(locale, 'reportNotHiddenVideo'));
+  }
+  notes.push(t(locale, 'reportNotHiddenIframes'));
+  notes.push(t(locale, 'reportNotHiddenShadow'));
+  return notes;
 }
 
 function formatGapSeconds(ms: number): string {
@@ -310,6 +345,12 @@ function buildMarkdown(
     if (report.coverage.bodiesTruncated) {
       lines.push(`- ${t(locale, 'reportCoverageBodiesTruncated')}`);
     }
+    if (report.coverage.screenshotsDropped) {
+      lines.push(`- ${t(locale, 'reportCoverageScreenshotsDropped')}`);
+    }
+    if (report.coverage.pageCaptureCut) {
+      lines.push(`- ${t(locale, 'reportCoveragePageCut')}`);
+    }
     const gaps = coverageGaps(report.coverage, report.window.from).filter(
       (gap) => gap.kind === 'bridge',
     );
@@ -345,14 +386,10 @@ function buildMarkdown(
       }`,
     );
     lines.push(`- ${t(locale, 'reportCoveragePageWorld')}`);
-    lines.push(`- ${t(locale, 'reportNotHiddenTitle')}`);
-    lines.push(`  - ${t(locale, 'reportNotHiddenScreenshots')}`);
-    lines.push(`  - ${t(locale, 'reportNotHiddenVisibleText')}`);
-    if (report.coverage.videoIncluded) {
-      lines.push(`  - ${t(locale, 'reportNotHiddenVideo')}`);
+    lines.push(`## ${t(locale, 'reportNotHiddenTitle')}`);
+    for (const note of report.notHidden ?? []) {
+      lines.push(`- ${note}`);
     }
-    lines.push(`  - ${t(locale, 'reportNotHiddenIframes')}`);
-    lines.push(`  - ${t(locale, 'reportNotHiddenShadow')}`);
     lines.push('');
   }
   lines.push(`## ${t(locale, 'reportSteps')}`);

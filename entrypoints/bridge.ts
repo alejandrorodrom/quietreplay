@@ -13,7 +13,7 @@ import {
   captureKey,
   describeClickTarget,
   eventElement,
-  keydownFieldTypeOrUnknown,
+  keydownFieldTypeFromEvent,
 } from '../lib/describe-target';
 import { sanitizePageWorldEvent } from '../lib/page-event';
 import { ReplayGuard } from '../lib/replay-guard';
@@ -43,6 +43,8 @@ export default defineUnlistedScript(() => {
   const handshakeKey = cfg.handshakeNonce ?? '';
   const channelId = cfg.channelId ?? '';
   const replay = new ReplayGuard();
+  let lastPageNoteAt = 0;
+  let pageWatch: ReturnType<typeof setTimeout> | null = null;
 
   const send = (event: Record<string, unknown>) => {
     void chrome.runtime.sendMessage({
@@ -89,11 +91,17 @@ export default defineUnlistedScript(() => {
           if (!replay.accept(channelId, seq)) return;
           const { seq: _seq, ...rest } = clean;
           void _seq;
+          lastPageNoteAt = nowMs();
           send({ ...rest, pageWorld: true });
         });
       },
       { signal: abort.signal },
     );
+    pageWatch = setTimeout(() => {
+      if (!lastPageNoteAt) {
+        void chrome.runtime.sendMessage({ type: 'qr:page-cut' });
+      }
+    }, 4000);
   }
 
   document.addEventListener(
@@ -128,7 +136,7 @@ export default defineUnlistedScript(() => {
     'keydown',
     (ev) => {
       const t = eventElement(ev);
-      const fieldType = keydownFieldTypeOrUnknown(t);
+      const fieldType = keydownFieldTypeFromEvent(ev);
       const key = captureKey(ev.key, fieldType === 'password' ? 'password' : fieldType);
       if (!key) return;
       send({
@@ -166,9 +174,22 @@ export default defineUnlistedScript(() => {
     return origWrite(...args);
   }) as Document['write'];
 
+  let frameTimer: ReturnType<typeof setTimeout> | null = null;
+  const frames = new MutationObserver(() => {
+    if (frameTimer) return;
+    frameTimer = setTimeout(() => {
+      frameTimer = null;
+      void chrome.runtime.sendMessage({ type: 'qr:frames-changed' });
+    }, 400);
+  });
+  frames.observe(document.documentElement, { childList: true, subtree: true });
+
   w.__quietreplay_collect_rects = (extra = []) => collectSensitiveRects(extra);
   w.__quietreplay_stop_bridge = () => {
     abort.abort();
+    frames.disconnect();
+    if (pageWatch) clearTimeout(pageWatch);
+    if (frameTimer) clearTimeout(frameTimer);
     document.open = origOpen as Document['open'];
     document.write = origWrite as Document['write'];
     w.__quietreplay_bridge = false;

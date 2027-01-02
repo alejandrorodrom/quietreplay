@@ -18,9 +18,11 @@ export function notesKey(tabId: number): string {
   return `${NOTES_PREFIX}${tabId}`;
 }
 
+const NOTES_QUOTA_CHARS = 8_000_000;
+
 /** Session notes must fit the 10 MB session quota: no screenshots, no bodies. */
 export function notesForMirror(events: CapturedEvent[]): CapturedEvent[] {
-  return durableNotes(events).map((event) => {
+  const stripped = durableNotes(events).map((event) => {
     if (event.kind !== 'network') return event;
     const {
       requestBody: _requestBody,
@@ -35,6 +37,19 @@ export function notesForMirror(events: CapturedEvent[]): CapturedEvent[] {
     void _responseEncoding;
     return rest;
   });
+  return trimNotesForQuota(stripped);
+}
+
+/** Drop oldest notes until the mirror fits the session quota. */
+export function trimNotesForQuota(
+  events: CapturedEvent[],
+  maxChars = NOTES_QUOTA_CHARS,
+): CapturedEvent[] {
+  let next = events;
+  while (next.length > 1 && JSON.stringify(next).length > maxChars) {
+    next = next.slice(Math.max(1, Math.ceil(next.length / 10)));
+  }
+  return next;
 }
 
 let chain: Promise<unknown> = Promise.resolve();

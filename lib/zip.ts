@@ -111,7 +111,7 @@ export async function buildZipBlob(
   });
 
   const timeline = clean
-    .filter((e) => e.kind !== 'screenshot' && e.kind !== 'env')
+    .filter((e) => e.kind !== 'screenshot')
     .map((e) => mapEvent(e, custom, obfuscate));
 
   const hasNetwork = clean.some((e) => e.kind === 'network');
@@ -213,6 +213,7 @@ function mapEvent(
           ? maybeRedactConsoleArg(obfuscate, e.stack, custom)
           : undefined,
         pageWorld: e.pageWorld === true ? true : undefined,
+        frameId: e.frameId,
       };
     case 'error':
       return {
@@ -226,6 +227,7 @@ function mapEvent(
           ? maybeRedactConsoleArg(obfuscate, e.source, custom)
           : undefined,
         pageWorld: e.pageWorld === true ? true : undefined,
+        frameId: e.frameId,
       };
     case 'network':
       return {
@@ -265,6 +267,7 @@ function mapEvent(
         size: e.size,
         resourceType: e.resourceType,
         pageWorld: e.pageWorld === true ? true : undefined,
+        frameId: e.frameId,
       };
     case 'click':
     case 'keydown':
@@ -279,6 +282,7 @@ function mapEvent(
         x: e.x,
         y: e.y,
         key: maybeMaskKey(e.key, e.inputType, obfuscate),
+        frameId: e.frameId,
       };
     case 'navigation':
       return {
@@ -287,6 +291,21 @@ function mapEvent(
         url: maybeRedactUrl(obfuscate, e.url, custom),
         title: maybeRedactText(obfuscate, e.title, custom),
         pageWorld: e.pageWorld === true ? true : undefined,
+        frameId: e.frameId,
+      };
+    case 'env':
+      return {
+        kind: e.kind,
+        t: e.t,
+        userAgent: maybeRedactText(obfuscate, e.userAgent, custom),
+        viewport: e.viewport,
+        dpr: e.dpr,
+        locale: e.locale,
+        timezone: e.timezone,
+        url: maybeRedactUrl(obfuscate, e.url, custom),
+        title: maybeRedactText(obfuscate, e.title, custom),
+        pageWorld: e.pageWorld === true ? true : undefined,
+        frameId: e.frameId,
       };
     default:
       return { kind: e.kind, t: e.t };

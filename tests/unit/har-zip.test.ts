@@ -245,6 +245,7 @@ describe('ZIP', () => {
     expect(events.some((e: { kind: string }) => e.kind === 'navigation')).toBe(
       true,
     );
+    expect(events.some((e: { kind: string }) => e.kind === 'env')).toBe(true);
   });
 
 

@@ -55,6 +55,7 @@ Nothing is uploaded to QuietReplay servers.
 | `chrome.storage.session` | Per-tab note mirror for service-worker restarts. No request bodies |
 | IndexedDB `quietreplay` | Recovery checkpoints, redacted when hiding is on, expired by TTL |
 | IndexedDB `quietreplay-export` | Last saved ZIP for **Open in viewer**, expired by TTL |
+| IndexedDB `quietreplay-shots` | Screenshots for the active recording, merged back after a service-worker restart |
 
 ## Build
 

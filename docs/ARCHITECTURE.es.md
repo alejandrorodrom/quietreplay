@@ -54,6 +54,7 @@ usuario en una página web normal y escribe un ZIP local (el HAR y el vídeo vie
 | `chrome.storage.session` | Espejo de notas por pestaña si se reinicia el service worker. Sin cuerpos de petición |
 | IndexedDB `quietreplay` | Puntos de recuperación, ocultos si ocultar está activado, caducan por TTL |
 | IndexedDB `quietreplay-export` | Último ZIP guardado para **Abrir en el visor**, caduca por TTL |
+| IndexedDB `quietreplay-shots` | Capturas de la grabación activa, reunidas otra vez si se reinicia el service worker |
 
 ## Build
 

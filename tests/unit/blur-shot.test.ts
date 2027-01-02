@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { blurShotDataUrl } from '../../lib/blur-shot';
+import { blurShotDataUrl, coverEntireShot } from '../../lib/blur-shot';
 
 const PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -56,28 +56,31 @@ afterEach(() => {
 describe('blurShotDataUrl', () => {
   it('returns the original shot when there is nothing to cover', async () => {
     expect(await blurShotDataUrl(PNG, [], 100, 50)).toBe(PNG);
-    expect(
-      await blurShotDataUrl(PNG, [{ x: 0, y: 0, w: 4, h: 4 }], 0, 50),
-    ).toBe(PNG);
   });
 
-  it('returns the original shot when canvas APIs are missing', async () => {
+  it('throws when the capture size is missing', async () => {
+    await expect(
+      blurShotDataUrl(PNG, [{ x: 0, y: 0, w: 4, h: 4 }], 0, 50),
+    ).rejects.toThrow('shot-size');
+  });
+
+  it('throws when canvas APIs are missing and fields must be covered', async () => {
     vi.stubGlobal('OffscreenCanvas', undefined);
     vi.stubGlobal('createImageBitmap', undefined);
-    expect(
-      await blurShotDataUrl(PNG, [{ x: 1, y: 1, w: 4, h: 4 }], 10, 10),
-    ).toBe(PNG);
+    await expect(
+      blurShotDataUrl(PNG, [{ x: 1, y: 1, w: 4, h: 4 }], 10, 10),
+    ).rejects.toThrow('shot-cover-unavailable');
   });
 
-  it('returns the original shot for a non-data URL', async () => {
+  it('throws for a non-data URL that needs covering', async () => {
     vi.stubGlobal('OffscreenCanvas', FakeCanvas);
     vi.stubGlobal(
       'createImageBitmap',
       async () => new FakeBitmap(),
     );
-    expect(
-      await blurShotDataUrl('https://example.com/a.png', [{ x: 0, y: 0, w: 2, h: 2 }], 8, 8),
-    ).toBe('https://example.com/a.png');
+    await expect(
+      blurShotDataUrl('https://example.com/a.png', [{ x: 0, y: 0, w: 2, h: 2 }], 8, 8),
+    ).rejects.toThrow('shot-empty');
   });
 
   it('pixelates sensitive rects on a PNG capture and closes the bitmap', async () => {
@@ -98,7 +101,7 @@ describe('blurShotDataUrl', () => {
     expect(bitmap.closed).toBe(true);
   });
 
-  it('keeps the original shot when the canvas has no 2d context', async () => {
+  it('throws when the canvas has no 2d context', async () => {
     class NoCtx extends FakeCanvas {
       override getContext(): FakeCtx {
         return null as unknown as FakeCtx;
@@ -106,9 +109,9 @@ describe('blurShotDataUrl', () => {
     }
     vi.stubGlobal('OffscreenCanvas', NoCtx);
     vi.stubGlobal('createImageBitmap', async () => new FakeBitmap());
-    expect(
-      await blurShotDataUrl(PNG, [{ x: 0, y: 0, w: 4, h: 4 }], 12, 6),
-    ).toBe(PNG);
+    await expect(
+      blurShotDataUrl(PNG, [{ x: 0, y: 0, w: 4, h: 4 }], 12, 6),
+    ).rejects.toThrow('shot-cover-unavailable');
   });
 
   it('writes JPEG when the capture is not PNG', async () => {
@@ -122,5 +125,13 @@ describe('blurShotDataUrl', () => {
       6,
     );
     expect(out.startsWith('data:image/jpeg;base64,')).toBe(true);
+  });
+
+  it('covers the whole capture when field boxes cannot be trusted', async () => {
+    vi.stubGlobal('OffscreenCanvas', FakeCanvas);
+    vi.stubGlobal('createImageBitmap', async () => new FakeBitmap());
+    const out = await coverEntireShot(PNG, 0, 0);
+    expect(out.startsWith('data:image/png;base64,')).toBe(true);
+    expect(out).not.toBe(PNG);
   });
 });

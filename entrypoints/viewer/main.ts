@@ -11,7 +11,6 @@ import {
   QuietReplayBundleError,
   type BundleLoadError,
 } from '../../lib/bundle';
-import JSZip from 'jszip';
 import {
   curlCopyText,
   matchNetworkEvent,
@@ -31,6 +30,7 @@ import { coverageGaps } from '../../lib/coverage';
 import { LAST_EXPORT_TTL_MS, loadLastExport } from '../../lib/last-export';
 import { retentionMs } from '../../lib/settings';
 import { encryptZipBytes } from '../../lib/zip-crypto';
+import { buildShareCopy } from '../../lib/share-copy';
 import type { ReportJson } from '../../lib/report';
 import type { Locale, ManagedPolicy, Settings } from '../../lib/types';
 import type { MessageKey } from '../../locales/en';
@@ -55,6 +55,7 @@ const DETAIL_LEVEL_KEY: Record<string, MessageKey> = {
 type SessionCase = {
   id: string;
   label: string;
+  filename: string;
   loaded: LoadedCase;
   objectUrls: string[];
 };
@@ -239,6 +240,8 @@ function applyChromeLabels() {
     locale,
     'viewerFailed',
   );
+  const networkHeading = document.getElementById('network-heading');
+  if (networkHeading) networkHeading.textContent = t(locale, 'viewerNetwork');
   document.getElementById('errors-heading')!.textContent = t(
     locale,
     'viewerErrors',
@@ -493,6 +496,12 @@ function renderDetail() {
     if (report.coverage?.videoLost) {
       bits.push(t(locale, 'viewerCoverageVideoLost'));
     }
+    if (report.coverage?.screenshotsDropped) {
+      bits.push(t(locale, 'viewerCoverageScreenshotsDropped'));
+    }
+    if (report.coverage?.pageCaptureCut) {
+      bits.push(t(locale, 'viewerCoveragePageCut'));
+    }
     if (report.redaction.enabled && report.files.video) {
       bits.push(t(locale, 'viewerCoverageVideoPlain'));
     }
@@ -686,6 +695,7 @@ function renderDetail() {
   }
 
   renderConsole(c);
+  renderNetwork(c);
   renderScreenshots(c);
   renderReview(c);
   if (managed.requireReviewBeforeShare) {
@@ -718,14 +728,11 @@ function renderScreenshots(c: SessionCase) {
   }
 }
 
-function reviewState(c: SessionCase): {
-  hiding: boolean;
-  video: boolean;
-} {
-  return {
-    hiding: Boolean(c.loaded.report.redaction.enabled),
-    video: Boolean(c.loaded.video),
-  };
+function hidingLabel(hiding: boolean, present: boolean): string {
+  if (!present) return t(locale, 'viewerReviewNotIncluded');
+  return hiding
+    ? t(locale, 'viewerReviewHidden')
+    : t(locale, 'viewerReviewVisible');
 }
 
 function renderReview(c: SessionCase) {
@@ -737,18 +744,21 @@ function renderReview(c: SessionCase) {
     locale,
     'viewerReviewTitle',
   );
-  document.getElementById('review-network')!.textContent = t(
-    locale,
-    'viewerReviewViewNetwork',
-  );
-  document.getElementById('review-shots')!.textContent = t(
-    locale,
-    'viewerReviewViewShots',
-  );
-  document.getElementById('review-remove-video')!.textContent = t(
-    locale,
-    'viewerReviewRemoveVideo',
-  );
+  const networkBtn = document.getElementById('review-network') as HTMLButtonElement | null;
+  const shotsBtn = document.getElementById('review-shots') as HTMLButtonElement | null;
+  const videoBtn = document.getElementById('review-remove-video') as HTMLButtonElement | null;
+  if (networkBtn) {
+    networkBtn.textContent = t(locale, 'viewerReviewViewNetwork');
+    networkBtn.hidden = !c.loaded.report.files.har;
+  }
+  if (shotsBtn) {
+    shotsBtn.textContent = t(locale, 'viewerReviewViewShots');
+    shotsBtn.hidden = c.loaded.screenshots.length === 0;
+  }
+  if (videoBtn) {
+    videoBtn.textContent = t(locale, 'viewerReviewRemoveVideo');
+    videoBtn.hidden = !c.loaded.video;
+  }
   document.getElementById('review-confirm-label')!.textContent = t(
     locale,
     'viewerReviewConfirm',
@@ -765,30 +775,82 @@ function renderReview(c: SessionCase) {
     locale,
     'viewerReviewSaveCopy',
   );
-  const { hiding, video } = reviewState(c);
-  const hidden = hiding
-    ? t(locale, 'viewerReviewHidden')
-    : t(locale, 'viewerReviewVisible');
+  const hiding = Boolean(c.loaded.report.redaction.enabled);
+  const shotsDropped = Boolean(c.loaded.report.coverage?.screenshotsDropped);
+  const shotsPresent = c.loaded.screenshots.length > 0;
+  const screenshotLabel = !shotsPresent
+    ? t(locale, 'viewerReviewNotIncluded')
+    : shotsDropped
+      ? t(locale, 'viewerReviewVisible')
+      : hidingLabel(hiding, true);
   const rows: [string, string][] = [
-    [t(locale, 'viewerReviewClicks'), hidden],
-    [t(locale, 'viewerReviewConsole'), t(locale, 'viewerReviewVisible')],
+    [
+      t(locale, 'viewerReviewClicks'),
+      hidingLabel(hiding, c.loaded.report.steps.length > 0),
+    ],
+    [
+      t(locale, 'viewerReviewConsole'),
+      hidingLabel(
+        hiding,
+        c.loaded.filePaths.includes(c.loaded.report.files.console),
+      ),
+    ],
     [
       t(locale, 'viewerReviewNetwork'),
-      hiding && c.loaded.report.files.har
-        ? t(locale, 'viewerReviewHidden')
-        : t(locale, 'viewerReviewVisible'),
+      hidingLabel(
+        hiding,
+        Boolean(
+          c.loaded.report.files.har &&
+            c.loaded.filePaths.includes(c.loaded.report.files.har),
+        ),
+      ),
     ],
-    [t(locale, 'viewerReviewScreenshots'), hidden],
+    [t(locale, 'viewerReviewScreenshots'), screenshotLabel],
     [
       t(locale, 'viewerReviewVideo'),
-      video ? t(locale, 'viewerReviewVideoPlain') : t(locale, 'viewerReviewNoVideo'),
+      c.loaded.video
+        ? t(locale, 'viewerReviewVideoPlain')
+        : t(locale, 'viewerReviewNotIncluded'),
     ],
-    [t(locale, 'viewerReviewFilename'), c.loaded.report.page.url || c.label],
+    [t(locale, 'viewerReviewFilename'), c.filename],
   ];
   list.replaceChildren();
   for (const [name, value] of rows) {
     const li = document.createElement('li');
     li.textContent = `${name}: ${value}`;
+    list.append(li);
+  }
+}
+
+function renderNetwork(c: SessionCase) {
+  const list = document.getElementById('network-list');
+  const empty = document.getElementById('network-empty');
+  const panel = document.getElementById('network-panel');
+  if (!list || !empty) return;
+  list.replaceChildren();
+  const rows = (c.loaded.events as { kind?: string; t?: number; method?: string; url?: string; status?: number }[]).filter(
+    (event) => event.kind === 'network',
+  );
+  if (!c.loaded.report.files.har || rows.length === 0) {
+    empty.hidden = false;
+    empty.textContent = t(locale, 'viewerNoNetwork');
+    if (panel) panel.hidden = !c.loaded.report.files.har;
+    return;
+  }
+  if (panel) panel.hidden = false;
+  empty.hidden = true;
+  for (const req of rows) {
+    const li = document.createElement('li');
+    const tEl = document.createElement('span');
+    tEl.className = 't';
+    const rel = sessionBaseMs && typeof req.t === 'number' ? req.t - sessionBaseMs : (req.t ?? 0);
+    tEl.textContent = formatOffset(rel);
+    li.append(
+      tEl,
+      document.createTextNode(
+        ` ${req.method ?? ''} ${req.status ?? ''} · ${req.url ?? ''}`.trim(),
+      ),
+    );
     list.append(li);
   }
 }
@@ -1120,10 +1182,11 @@ function renderAll() {
   renderDetail();
 }
 
-function pushCase(label: string, loaded: LoadedCase) {
+function pushCase(label: string, loaded: LoadedCase, filename = `${label}.zip`) {
   const entry: SessionCase = {
     id: newId(),
     label,
+    filename,
     loaded,
     objectUrls: [],
   };
@@ -1158,7 +1221,7 @@ async function addZipFile(file: File) {
       bundleTitleEl.value = result.bundle.title;
     }
     for (const entry of result.entries) {
-      pushCase(entry.label, entry.loaded);
+      pushCase(entry.label, entry.loaded, `${entry.label}.zip`);
     }
     if (result.errors.length) {
       setLoadError(result.errors.map(presentBundleError).join(' · '));
@@ -1170,7 +1233,7 @@ async function addZipFile(file: File) {
   }
   if (kind === 'case') {
     const loaded = await loadQuietReplayCase(file);
-    pushCase(labelFromFilename(file.name), loaded);
+    pushCase(labelFromFilename(file.name), loaded, file.name);
     return;
   }
   throw new QuietReplayCaseError('not-recording');
@@ -1463,7 +1526,7 @@ document.getElementById('open-saved-file')?.addEventListener('click', () => {
 });
 
 document.getElementById('review-network')?.addEventListener('click', () => {
-  document.getElementById('failed-heading')?.scrollIntoView({ block: 'start' });
+  document.getElementById('network-heading')?.scrollIntoView({ block: 'start' });
 });
 document.getElementById('review-shots')?.addEventListener('click', () => {
   document.getElementById('screenshots-panel')?.scrollIntoView({ block: 'start' });
@@ -1490,12 +1553,10 @@ async function saveShareCopy() {
     return;
   }
   try {
-    let bytes = new Uint8Array(await c.loaded.sourceBlob.arrayBuffer());
-    if (!c.loaded.video) {
-      const zip = await JSZip.loadAsync(c.loaded.sourceBlob);
-      zip.remove('video.webm');
-      bytes = new Uint8Array(await zip.generateAsync({ type: 'arraybuffer' }));
-    }
+    const copied = await buildShareCopy(c.loaded.sourceBlob, {
+      removeVideo: !c.loaded.video,
+    });
+    const bytes = copied.bytes;
     const passphrase = pass?.value ?? '';
     let blob: Blob;
     let filename = `${c.label.replace(/[^\w.-]+/g, '-') || 'quietreplay'}-share.zip`;
@@ -1513,7 +1574,16 @@ async function saveShareCopy() {
     const url = URL.createObjectURL(blob);
     await chrome.downloads.download({ url, filename, saveAs: false });
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
-    status.textContent = t(locale, 'viewerReviewSaved');
+    try {
+      await chrome.runtime.sendMessage({ type: 'qr:release-reviewed' });
+    } catch {
+      /* original may already be in Downloads */
+    }
+    status.textContent = passphrase
+      ? t(locale, 'viewerReviewSavedEncrypted')
+      : copied.omittedVideo
+        ? t(locale, 'viewerReviewSavedNoVideo')
+        : t(locale, 'viewerReviewSaved');
   } catch {
     status.textContent = t(locale, 'viewerReviewFailed');
   }

@@ -307,6 +307,24 @@ export const es: Record<MessageKey, string> = {
   viewerReviewNeedConfirm:
     'Confirma que revisaste el contenido antes de guardar una copia.',
   viewerReviewSaved: 'Copia guardada en Descargas.',
+  viewerReviewSavedNoVideo: 'Copia guardada sin el video.',
+  viewerReviewSavedEncrypted:
+    'La copia cifrada es un archivo .qrenc. Quien la reciba la abre con QuietReplay y la misma frase secreta.',
   viewerReviewFailed: 'No se pudo guardar la copia.',
   viewerReviewNoVideo: 'Esta grabación no tiene video.',
+  viewerReviewNotIncluded: 'No incluido',
+  viewerNetwork: 'Lista de red',
+  viewerNoNetwork: 'Esta grabación no tiene lista de red.',
+  reportCoverageScreenshotsDropped:
+    'Se dejó fuera una captura porque ocultar no pudo taparla.',
+  reportCoveragePageCut:
+    'Dejaron de llegar notas de la página. Puede que la página bloqueara QuietReplay.',
+  managedReadFailed:
+    'QuietReplay no pudo leer la política de la organización. Se usan los ajustes más estrictos.',
+  pendingReview:
+    'Revisa la grabación en el visor antes de que se guarde en Descargas.',
+  viewerCoverageScreenshotsDropped:
+    'Se dejó fuera una captura porque ocultar no pudo taparla.',
+  viewerCoveragePageCut:
+    'Dejaron de llegar notas de la página durante esta grabación.',
 };

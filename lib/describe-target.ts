@@ -194,6 +194,34 @@ function describeFieldShell(shell: Element): string {
   return firstNonEmpty(attr(shell, 'aria-label'), attr(shell, 'title'));
 }
 
+/** Open or closed shadow root, using the extension API when the page hid it. */
+export function openOrClosedShadow(el: Element): ShadowRoot | null {
+  try {
+    const api = (
+      globalThis as unknown as {
+        chrome?: {
+          dom?: { openOrClosedShadowRoot?: (node: Element) => ShadowRoot | null };
+        };
+      }
+    ).chrome?.dom?.openOrClosedShadowRoot;
+    if (typeof api === 'function') {
+      const root = api(el);
+      if (root) return root;
+    }
+  } catch {
+    /* not an extension page */
+  }
+  return el.shadowRoot;
+}
+
+/** True when the host may hide a field the isolated world cannot see. */
+export function isClosedShadowHost(el: Element): boolean {
+  const root = openOrClosedShadow(el);
+  if (root && root.mode === 'closed') return true;
+  if (!el.shadowRoot && el.tagName.includes('-')) return true;
+  return false;
+}
+
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   if (
@@ -213,6 +241,7 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   }
   // Custom-element hosts (including closed shadow roots) may hide a field.
   if (target.tagName.includes('-')) return true;
+  if (isClosedShadowHost(target)) return true;
   return false;
 }
 
@@ -361,7 +390,8 @@ export function maybeMaskKey(
   if (inputType === 'password') return '*';
   if (!obfuscate) return key;
   if (inputType === 'unknown') return '*';
-  if (inputType === undefined) return key;
+  // Fail closed: an unclassified target may be a field inside a closed shadow root.
+  if (inputType === undefined) return '*';
   if (NON_TEXT_INPUT.has(inputType)) return key;
   return '*';
 }
@@ -385,5 +415,33 @@ export function keydownFieldTypeOrUnknown(
   const known = keydownFieldType(target);
   if (known) return known;
   if (isEditableTarget(target)) return 'unknown';
+  return undefined;
+}
+
+/**
+ * Field type for a keydown, including a closed shadow host whose inner field
+ * never appears on composedPath().
+ */
+export function keydownFieldTypeFromEvent(ev: Event): string | undefined {
+  const el = eventElement(ev);
+  const known = keydownFieldTypeOrUnknown(el);
+  if (known) return known;
+  if (!el) return undefined;
+  const path = typeof ev.composedPath === 'function' ? ev.composedPath() : [];
+  const first = path.find((node): node is Element => node instanceof Element);
+  // Closed shadow retargets the event to the host; the real field is hidden.
+  if (first === el && (el === ev.target || isClosedShadowHost(el))) {
+    if (
+      el !== el.ownerDocument?.body &&
+      el !== el.ownerDocument?.documentElement &&
+      !(el instanceof HTMLButtonElement) &&
+      !(el instanceof HTMLAnchorElement) &&
+      el.tagName !== 'BUTTON' &&
+      el.tagName !== 'A'
+    ) {
+      return 'unknown';
+    }
+  }
+  if (isClosedShadowHost(el)) return 'unknown';
   return undefined;
 }

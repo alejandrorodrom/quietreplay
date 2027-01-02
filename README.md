@@ -58,7 +58,7 @@ Record one page at a time. The video belongs to the tab where you last pressed *
 
 While you are recording, **File name** appears. You can change it. If you leave it, that name is used. The field hides again while the file is saving.
 
-If a recording reaches 8,000 notes, QuietReplay keeps the latest notes. If the saved page data reaches its size limit, older request and response bodies are dropped and the notes stay. The window says which limit was hit. The toolbar icon shows **REC!** until you save.
+If a recording reaches 8,000 notes, QuietReplay keeps the latest notes. If the saved page data reaches its size limit, older request and response bodies are dropped and the notes stay. The window says which limit was hit. The toolbar icon shows that a recording is in progress until you save.
 
 If a video is actually recording, **Include the video** appears before you save. If the video failed, that box stays hidden. Hiding never covers the video. If hiding is on, the box starts unchecked, the help says **Leave this off**, and the window says that hiding does not cover the video.
 
@@ -137,7 +137,7 @@ The first time you press **Record**, and only if you have never saved this choic
 | Each time the page changes address, with the address and the title | Pictures, styles, and other files the browser loads on its own |
 | Errors the page hits | QuietReplay’s own addresses |
 | Messages the page writes for itself (what a developer calls the console). A hostile page can forge, drop, or replay these notes, and the network and error notes too. | What happens only inside a closed shadow root (the click is named after the host), PDF viewer actions, drag and drop, file upload, and scroll. |
-| Requests the page makes. A request “did not load” when it failed or the site answered with an error. | |
+| Requests the page makes. A request “did not load” when it failed or the site answered with an error. | WebSocket messages. Server-sent events are noted without a body. |
 | Screenshots when you click, when the page changes, and one when you stop. At most one every 2 seconds. | |
 | A video of that tab, if **Record a video** is on and the recording succeeds | |
 
@@ -145,7 +145,25 @@ Hiding, when you turn it on, covers common private text in the file: email addre
 
 Screenshots cover text fields, text areas, and any **Areas to blur** you listed, on the captured picture. The page itself is not blurred. The video stays as you saw the screen.
 
-If your organization manages QuietReplay, Settings shows **Managed by your organization** on locked choices. Administrators can set `forceHiding`, `disableVideo`, `disableNetworkBodies`, `disableRecoveryCopy`, `downloadSubfolder`, `retentionHours`, and `requireReviewBeforeShare` with Chrome Enterprise or Edge `ExtensionSettings`, and can block sites with `runtime_blocked_hosts`.
+If your organization manages QuietReplay, Settings shows **Managed by your organization** on locked choices. Administrators can set `forceHiding`, `disableVideo`, `disableNetworkBodies`, `disableRecoveryCopy`, `downloadSubfolder`, `retentionHours`, and `requireReviewBeforeShare` with Chrome Enterprise or Edge `ExtensionSettings`, and can block sites with `runtime_blocked_hosts`. `retentionHours` covers recovery copies and the last ZIP in the browser. It does not delete a ZIP already saved in Downloads.
+
+Example policy JSON:
+
+```json
+{
+  "forceHiding": true,
+  "disableVideo": false,
+  "disableNetworkBodies": false,
+  "disableRecoveryCopy": false,
+  "downloadSubfolder": "quietreplay",
+  "retentionHours": 24,
+  "requireReviewBeforeShare": true
+}
+```
+
+On Windows, put those values under `HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google\Chrome\3rdparty\extensions\<extension-id>\policy`. On macOS, use a managed plist for `com.google.Chrome` with the same keys under the extension id. Google Admin can upload the policy for the Chrome Web Store id. Intune and GPO use the Chrome ADMX templates for managed extensions. Microsoft Edge uses `ExtensionSettings` and the Edge managed-extension policy instead of the Chrome registry path.
+
+`requireReviewBeforeShare` holds the ZIP until **Save a copy to share** after the review. The original file is then written to Downloads.
 
 ## The file
 
@@ -173,7 +191,7 @@ From the QuietReplay window, choose **View a saved file**. The page title is **S
 
 **Open files**, or drop a file anywhere on the page. You can open several at once.
 
-When a recording is open, **Review before sharing** lists whether clicks, page messages, the network list, screenshots, the video, and the file name are hidden. Use **View network list**, **View screenshots**, and **Remove video**, tick **I reviewed the contents**, then **Save a copy to share**. An optional passphrase encrypts that copy.
+When a recording is open, **Review before sharing** lists whether clicks, page messages, the network list, screenshots, the video, and the file name are hidden, or **Not included** when that part is missing. The file name row shows the ZIP name. Use **View network list**, **View screenshots**, and **Remove video** when those parts exist, tick **I reviewed the contents**, then **Save a copy to share**. The page says whether the copy kept or left out the video. An optional passphrase encrypts that copy as a `.qrenc` file. The recipient opens it with QuietReplay and the same passphrase.
 
 - A recording opens as one item in **Recordings**.
 - A file that contains several recordings opens all of them. If **Title** is empty, it is filled with the title stored in that file.

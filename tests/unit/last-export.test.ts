@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   deleteLastExport,
   loadLastExport,
+  purgeExpiredLastExport,
   saveLastExport,
 } from '../../lib/last-export';
 
@@ -105,6 +106,27 @@ describe('last export store', () => {
       savedAt: 1_000,
     });
     expect(await loadLastExport(100, 2_000)).toBeUndefined();
+  });
+
+  it('treats a row without savedAt as expired', async () => {
+    await saveLastExport({
+      filename: 'undated.zip',
+      mime: 'application/zip',
+      bytes: new TextEncoder().encode('undated').buffer,
+      savedAt: 0,
+    });
+    expect(await loadLastExport()).toBeUndefined();
+  });
+
+  it('purges an expired ZIP on service-worker start', async () => {
+    await saveLastExport({
+      filename: 'stale.zip',
+      mime: 'application/zip',
+      bytes: new TextEncoder().encode('stale').buffer,
+      savedAt: 1,
+    });
+    await purgeExpiredLastExport(10, 100);
+    expect(await loadLastExport()).toBeUndefined();
   });
 });
 
