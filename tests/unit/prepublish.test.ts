@@ -213,7 +213,7 @@ describe('report clock', () => {
       ],
       DEFAULT_SETTINGS,
       {
-        extensionVersion: '2.2.0',
+        extensionVersion: '2.1.2',
         screenshotFiles: [],
         hasHar: false,
         hasVideo: true,
@@ -262,7 +262,7 @@ describe('report clock', () => {
         },
       ],
       DEFAULT_SETTINGS,
-      { extensionVersion: '2.2.0' },
+      { extensionVersion: '2.1.2' },
     );
     const JSZip = (await import('jszip')).default;
     const zip = await JSZip.loadAsync(blob);

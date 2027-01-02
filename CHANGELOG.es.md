@@ -9,33 +9,13 @@ y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
-## [2.2.0] - 2027-01-01
+## [2.1.2] - 2027-01-01
 
 ### Añadido
 
 - Tras guardar, la ventana muestra el nombre del archivo, que está en Descargas, **Abrir en el visor** y **Mostrar en la carpeta**. Si ocultar estaba apagado, pide revisar el archivo antes de compartirlo
 - Si se cerró la pestaña y QuietReplay guardó el archivo, la siguiente visita a la ventana ofrece **Descartar**
 - Los puntos de recuperación en IndexedDB se ocultan igual que el ZIP, caducan al cabo de un día y se borran al reiniciar el navegador
-
-### Cambiado
-
-- Los puntos de recuperación se escriben al menos cada 1,5 segundos aunque sigan llegando notas
-- La primera pregunta de ocultar empieza a grabar después de elegir, y solo aparece si no había un ajuste anterior
-- **Ver un archivo guardado** es un botón a todo lo ancho debajo de Grabar
-- El informe legible conserva el motivo real de la parada y anota un reinicio de QuietReplay en su propia línea
-- Los huecos de la línea de tiempo usan tiempos reales. Si no se conoce la duración, se omite. Los nombres de sitio ya no terminan en `/*`
-
-### Corregido
-
-- Una página ocupada ya no puede impedir que se escriba el punto de recuperación
-- Una sesión antigua ya no reaparece tras reiniciar el navegador porque se reutilizó el id de la pestaña
-- La página no puede sustituir el canal de captura después del primer saludo. Las notas de la página conservan la marca de no confiables
-- Ocultar cubre credenciales Basic en texto libre, cuerpos XML, cabeceras de credencial, JSON `credentials.value`, tokens codificados en la URL y `token:` en la consola
-
-## [2.1.2] - 2027-01-01
-
-### Añadido
-
 - `report.json` usa el esquema `quietreplay/v2` e incluye un objeto `coverage` legible por máquina: cuándo empezó y paró la captura, por qué se detuvo, si un límite quitó notas o cuerpos, los intervalos con el puente conectado, el acceso denegado a un sitio y si el video está en el archivo. Los archivos `quietreplay/v1` se siguen abriendo
 - La página de archivos guardados muestra esos huecos en la línea de pasos
 - Mientras se graba, la ventana puede dejar el video fuera del ZIP
@@ -54,9 +34,18 @@ y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 - Los tiempos de la línea usan el momento en que empezó la grabación, también después de un recorte
 - Al cerrar la pestaña se guarda la grabación y el informe dice que se cerró la pestaña
 - El video y la lista de red vienen activados salvo que los apagues
+- Los puntos de recuperación se escriben al menos cada 1,5 segundos aunque sigan llegando notas
+- La primera pregunta de ocultar empieza a grabar después de elegir, y solo aparece si no había un ajuste anterior
+- **Ver un archivo guardado** es un botón a todo lo ancho debajo de Grabar
+- El informe legible conserva el motivo real de la parada y anota un reinicio de QuietReplay en su propia línea
+- Los huecos de la línea de tiempo usan tiempos reales. Si no se conoce la duración, se omite. Los nombres de sitio ya no terminan en `/*`
 
 ### Corregido
 
+- Una página ocupada ya no puede impedir que se escriba el punto de recuperación
+- Una sesión antigua ya no reaparece tras reiniciar el navegador porque se reutilizó el id de la pestaña
+- La página no puede sustituir el canal de captura después del primer saludo. Las notas de la página conservan la marca de no confiables
+- Ocultar cubre credenciales Basic en texto libre, cuerpos XML, cabeceras de credencial, JSON `credentials.value`, tokens codificados en la URL y `token:` en la consola
 - Con «Ocultar contraseñas y datos privados» activado, las letras escritas en áreas de texto y en campos `contenteditable` se guardan como `*`
 - Los cuerpos de formulario (`application/x-www-form-urlencoded`) y los pares `{name, value}` ocultan el valor de las claves sensibles
 - Las líneas de consola y las peticiones fallidas ocultan secretos en URL y en objetos JSON registrados
